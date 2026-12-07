@@ -13,7 +13,7 @@ The [agent-first Supabase CMS roadmap](AGENT-FIRST-ROADMAP.md) records planned m
 | Access | Scoped credentials, expiry/revocation, JWT mapping, model/ownership/field grants | Published delivery is public; separate deployment per project |
 | Assets and jobs | Private Storage workflow, signed URLs, durable schedules/webhooks, observability and retention API | Hosted transports, backup restore, cleanup execution, and worker monitoring need operator verification |
 | Client | Packaged SDK with Next, Astro, TanStack and preview exports; framework-neutral typed delivery, rich-text rendering and cache dependencies; request-bound Astro live collections | npm publication pending; model-type generation exists but consumer integration needs expansion; shared HTML cache invalidation is not wired |
-| Agents | Installable stdio MCP; full/compact profiles, operation groups and live model refresh; portable skills and scripted evaluation harness | Clean local install verified; remote connection and actual-agent trials remain |
+| Agents | Installable stdio MCP; full/compact profiles, operation groups and live model refresh; portable skills, scripted evaluation harness and multi-provider LLM evaluation driver (`evals/llm-driver.ts`, `npm run eval:agent`) | Clean local install verified; remote connection remains and actual-agent trials are operator-run |
 | Examples | Showcase plus trusted local Astro workshop | Workshop has no public visitor login; production showcase bridge needs configuration and staging tests |
 | Releases | Source/SDK/MCP/agent archives, checksum manifest, portable container and clean-install check | License, release destination, hosted acceptance and public launch pending |
 

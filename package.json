@@ -2,6 +2,7 @@
   "name": "supacms",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "An API-first content layer for Supabase",
   "engines": {
@@ -39,7 +40,10 @@
     "mcp:build": "npm run build --prefix packages/mcp",
     "mcp:pack": "node scripts/pack-mcp.mjs",
     "mcp:verify": "npm run mcp:pack && node --import tsx scripts/verify-mcp-package.ts",
-    "eval:local": "node --import tsx scripts/evaluate-local.ts"
+    "eval:local": "node --import tsx scripts/evaluate-local.ts",
+    "eval:agent": "node --import tsx scripts/evaluate-agent.ts",
+    "format": "prettier --write \"src/**/*.ts\" \"evals/**/*.ts\" scripts/evaluate-agent.ts",
+    "format:check": "prettier --check \"src/**/*.ts\" \"evals/**/*.ts\" scripts/evaluate-agent.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -52,14 +56,15 @@
     "ipaddr.js": "^2.5.0",
     "openapi-typescript": "^7.13.0",
     "pg": "^8.23.0",
+    "tsx": "^4.23.13",
     "zod": "^4.5.4"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.4.1",
     "@types/pg": "^8.23.1",
+    "prettier": "^3.10.2",
     "supabase": "^2.117.0",
-    "tsx": "^4.23.13",
     "typescript": "^5.9.3"
   }
 }

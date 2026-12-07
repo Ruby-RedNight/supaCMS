@@ -64,7 +64,7 @@ Ship bounded developer previews when their documented gates pass. Do not wait fo
 - [ ] **B03: Contract and migration rules.** Define compatibility/version policy, error categories, operation receipts, schema fingerprints and redaction rules. Preserve explicit preconditions on all new writes.
 - [ ] **B04: Hosted evidence plan.** Select fixture sizes, hardware/region, concurrency profiles and service objectives before interpreting benchmark results. Define which tests need hosted PostgreSQL, Storage, Auth and multiple worker processes.
 
-Starting points: `src/agent-workflows.ts`, `src/mcp.ts`, `src/contract.ts`, `src/model-contracts.ts`, `tests/agent-workflows.test.ts`, `tests/recipes.test.ts`, `docs/CAPABILITIES.md`, `docs/LAUNCH.md`.
+Starting points: `src/routes/workflows.ts`, `src/mcp.ts`, `src/contract.ts`, `src/routes/models.ts`, `tests/agent-workflows.test.ts`, `tests/recipes.test.ts`, `docs/CAPABILITIES.md`, `docs/LAUNCH.md`.
 
 **Exit:** each requested capability has a named work item or existing implementation, and a reproducible scenario can identify success without a UI or hidden database edits. Report baseline failures honestly before changing tool design.
 

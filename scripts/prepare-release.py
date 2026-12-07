@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'dist' / 'release'
 DIRECTORIES = ('src', 'scripts', 'migrations', 'ops', 'fixtures', 'tests', 'evals', 'docs', 'agent-kit')
-FILES = ('package.json', 'package-lock.json', 'tsconfig.json', 'playwright.config.ts', '.env.example', '.gitignore', 'Dockerfile', '.dockerignore', 'openapi.json')
+FILES = ('package.json', 'package-lock.json', 'tsconfig.json', 'playwright.config.ts', '.env.example', '.gitignore', '.prettierrc.json', '.prettierignore', 'Dockerfile', '.dockerignore', 'openapi.json')
 EXCLUDED = {'node_modules', 'dist', '.git', '.astro', '.data', '.local-logs', '__pycache__', '.DS_Store'}
 
 
@@ -70,7 +70,7 @@ def main():
         copy_tree(ROOT / 'packages' / 'mcp', stage / 'packages' / 'mcp')
         copy_tree(ROOT / 'examples' / 'fieldnotes', stage / 'examples' / 'fieldnotes')
         copy_file(ROOT / 'local-stack' / 'supabase' / 'config.toml', stage / 'local-stack' / 'supabase' / 'config.toml')
-        required = ('migrations/008_delivery_version.sql', 'src/preview-session.ts', 'src/preview-dock.ts', 'packages/client/package.json', 'packages/mcp/src/cli.ts', 'evals/harness.ts', 'examples/fieldnotes/README.md', 'agent-kit/skills/supacms-integrate/SKILL.md')
+        required = ('migrations/008_delivery_version.sql', 'migrations/009_publication_history.sql', 'src/preview-session.ts', 'src/preview-dock.ts', 'packages/client/package.json', 'packages/mcp/src/cli.ts', 'evals/harness.ts', 'examples/fieldnotes/README.md', 'agent-kit/skills/supacms-integrate/SKILL.md')
         for name in required:
             if not (stage / name).is_file():
                 raise RuntimeError(f'Missing release file: {name}')

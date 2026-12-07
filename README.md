@@ -15,7 +15,7 @@ Releases can publish and unpublish at specified dates and times, with durable sc
 - [Launch plan and remaining gates](docs/LAUNCH.md)
 - [Prepare and verify a release](docs/RELEASING.md)
 
-The current candidate is unreleased. Public distribution awaits the license decision in [LICENSE-NOTICE.md](LICENSE-NOTICE.md). The local Astro workshop is not a public administrative UI.
+`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). The current candidate is a local developer preview and is not yet published to npm or deployed as a hosted service. The local Astro workshop is not a public administrative UI.
 
 ## Agent recipes and skills
 
@@ -114,7 +114,7 @@ curl http://127.0.0.1:4310/v1/content/homepage
 
 ## Preview integration
 
-See [PREVIEW-API.md](PREVIEW-API.md) for shared public/preview SDK loaders, target discovery, session inspection, cookie entry/exit handlers, scoped live invalidation, release readiness, and migration 008 upgrade instructions. This keeps the API headless and provides the integration boundary for the next example application.
+See [PREVIEW-API.md](PREVIEW-API.md) for shared public/preview SDK loaders, target discovery, session inspection, cookie entry/exit handlers, scoped live invalidation, release readiness, and migration 008/009 upgrade instructions (run `npm run migrate` and re-run `ops/runtime-role.sql` when upgrading through `009_publication_history.sql`). This keeps the API headless and provides the integration boundary for the next example application.
 
 ## Preview semantics
 
@@ -305,6 +305,7 @@ MCP tools are generated from the same OpenAPI contract. For example, `post__v1_e
 ## Verification
 
 ```sh
+npm run format:check
 npm run check
 npx playwright install chromium
 npm run test:browser
@@ -312,7 +313,7 @@ npm run test:browser
 
 Alternatively set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a local Chrome binary. Browser tests cover save, publication, snapshot stability, launch exchange, HttpOnly cookies, and narrow-screen layout. They generate `preview-lab.png`.
 
-`npm run check` passes TypeScript checking and all 223 tests. Verification includes unit tests, embedded PostgreSQL API tests, fault injection, typed SDK requests, MCP exchanges and independent evaluation-state checks. Storage and outbound webhook transports use test doubles. `npm run mcp:verify` separately verifies the installed package over real stdio. `npm run eval:local` runs six scripted scenarios; it does not measure LLM task success. The Astro production-build browser scenario has its own `npm run test:astro` command; hosted Supabase verification remains separate.
+`npm run format:check` verifies Prettier formatting. `npm run check` passes TypeScript checking and the core test suite. Verification includes unit tests, embedded PostgreSQL API tests, fault injection, typed SDK requests, MCP exchanges and independent evaluation-state checks. Storage and outbound webhook transports use test doubles. `npm run mcp:verify` separately verifies the installed package over real stdio. `npm run eval:local` runs six scripted scenarios; it does not measure LLM task success. `npm run eval:agent` runs operator-configured LLM evaluation trials against the MCP server (`evals/llm-driver.ts`). The Astro production-build browser scenario has its own `npm run test:astro` command; hosted Supabase verification remains separate.
 
 ## Remaining integration work
 
@@ -322,7 +323,7 @@ Supabase Auth/JWT mapping, a restricted runtime role, request/query budgets and 
 
 [Hono](https://github.com/honojs/hono) supplies routing; [Ajv](https://github.com/ajv-validator/ajv) validates schemas; [node-postgres](https://github.com/brianc/node-postgres) connects to Postgres; [PGlite](https://github.com/electric-sql/pglite) provides embedded PostgreSQL; [Playwright](https://github.com/microsoft/playwright) verifies browsers. The official [Supabase JS client](https://github.com/supabase/supabase-js) handles private Storage and native image transforms. [openapi-typescript](https://github.com/openapi-ts/openapi-typescript) generates SDK types, and the official [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) supplies the agent protocol.
 
-Preview references: [Sanity Visual Editing](https://github.com/sanity-io/visual-editing) and [Payload saved-draft refresh](https://payloadcms.com/docs/live-preview/server). No Sanity or Payload source has been copied into this slice. Dependency licenses remain with their packages; no project license has been selected on your behalf.
+Preview references: [Sanity Visual Editing](https://github.com/sanity-io/visual-editing) and [Payload saved-draft refresh](https://payloadcms.com/docs/live-preview/server). No Sanity or Payload source has been copied into this slice. Dependency licenses remain with their packages; `supaCMS` itself is licensed under the [MIT License](LICENSE).
 
 ## Showcase and CMS-powered demo
 

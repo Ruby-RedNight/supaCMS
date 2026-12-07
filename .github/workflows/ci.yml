@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/client/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install client SDK dependencies
+        run: npm --prefix packages/client ci
+
+      - name: Check code formatting
+        run: npm run format:check
+
+      - name: Typecheck and run test suite
+        run: npm run check
+
+      - name: Check OpenAPI and generated SDK drift
+        run: npm run sdk:generate && git diff --exit-code openapi.json packages/client/src/generated-api.ts
+
+      - name: Verify client SDK build and tests
+        run: npm run sdk:check
+
+      - name: Check capability matrix drift
+        run: npm run capabilities:check
+
+      - name: Check agent evaluation corpus
+        run: npm run eval:corpus:check
+
+      - name: Run local agent evaluation
+        run: npm run eval:local
+
+      - name: Verify packaged MCP server
+        run: npm run mcp:verify

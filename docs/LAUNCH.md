@@ -1,6 +1,6 @@
 # supaCMS developer-preview launch plan
 
-Prepared September 14, 2026. Target: a self-hosted developer preview plus a durable showcase. This is not a multi-tenant hosted CMS service. Provider, repository, license, domain, and public-audience choices remain owner decisions. No production deployment is implied by preparation.
+Prepared September 14, 2026. Target: a self-hosted developer preview plus a durable showcase. This is not a multi-tenant hosted CMS service. Provider, repository, domain, and public-audience choices remain owner decisions (MIT license selected for RedNight LLC). No production deployment is implied by preparation.
 
 The September 18 [agent-first roadmap](AGENT-FIRST-ROADMAP.md) defines the broader product direction and implementation sequence. This document remains the operational checklist for the smaller developer-preview release; its deferred-scope list does not defer agent evaluations or capabilities required by later roadmap milestones. Regenerate and verify release artifacts after subsequent implementation changes before distribution.
 
@@ -12,7 +12,7 @@ The showcase stays on its existing Sites project. Host the Node API, durable wor
 
 ## Stage 1 — reproducible candidate (local preparation)
 
-- [ ] Choose the source/SDK license and exact copyright holder. Add the license text and package metadata before public distribution. `LICENSE-NOTICE.md` intentionally records the unresolved decision.
+- [x] Choose the source/SDK license and exact copyright holder. MIT License (`Copyright (c) 2026 RedNight LLC`) selected; `LICENSE`, `LICENSE-NOTICE.md`, and package metadata are in place across the root repo, `@supacms/client`, and `@supacms/mcp`.
 - [x] Run `npm run release:prepare` to regenerate the contract, run core/SDK checks, and assemble archives under `dist/release`.
 - [x] Run `npm run release:verify` to verify archive hashes, install into a temporary clean directory, migrate an empty DB, exercise draft/public behavior, and install the SDK into a separate consumer.
 - [x] Review the source inventory for unintended local files; check the artifact version and migration 008, preview helpers, SDK, skills and example inclusion.
@@ -51,7 +51,7 @@ Exit: API, worker and showcase work after this development machine and its tunne
 
 ## Stage 3 — public release
 
-- [ ] Resolve the repository/license and publish the immutable candidate with checksums/release notes. Define a support contact or issue tracker without putting secrets in public reports.
+- [ ] Resolve the repository and publish the immutable candidate (MIT / RedNight LLC) with checksums/release notes. Define a support contact or issue tracker without putting secrets in public reports.
 - [ ] Replace the website's stale source download with the verified archive; add SDK and agent-kit downloads plus checksums. Do this in a release-specific Sites update, after the license decision.
 - [ ] Update published CMS guides from current Quickstart/Deployment/Capabilities. Correct older source-only SDK and preview claims. Verify both human docs and `/llms.txt`, `/llms-full.txt`, and `/docs-text/*`.
 - [ ] Configure the website's new `CMS_URL` and secret gateway key through Sites. Build/save/deploy the exact website revision using its existing project. Keep owner-private access for staging.

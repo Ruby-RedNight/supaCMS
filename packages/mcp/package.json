@@ -2,18 +2,18 @@
   "name": "@supacms/mcp",
   "version": "0.1.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "description": "Agent-first SupaCMS MCP server over stdio",
   "type": "module",
   "engines": { "node": ">=22" },
   "bin": { "supacms-mcp": "dist/packages/mcp/src/cli.js" },
-  "files": ["dist", "README.md", "LICENSE-NOTICE.md"],
+  "files": ["dist", "README.md", "LICENSE", "LICENSE-NOTICE.md"],
   "scripts": {
     "build": "node build.mjs",
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.30.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1"
   }

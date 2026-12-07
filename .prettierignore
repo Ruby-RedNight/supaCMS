@@ -1,0 +1,5 @@
+dist/
+node_modules/
+.data/
+openapi.json
+packages/client/src/generated-api.ts

@@ -60,7 +60,7 @@ export class SupaCMS {
     },...(options.body===undefined?{}:{body:JSON.stringify(options.body)})});
     let body:any;
     try{body=await response.json();}catch{throw new CMSApiError(response.status,'invalid_response','CMS returned a non-JSON response');}
-    if(!response.ok)throw new CMSApiError(response.status,body.error?.code??'request_failed',body.error?.message??'CMS request failed',body.error?.details);
+    if(!response.ok)throw new CMSApiError(response.status,body?.error?.code??'request_failed',body?.error?.message??'CMS request failed',body?.error?.details);
     return body;
   }
 }

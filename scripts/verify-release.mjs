@@ -11,7 +11,7 @@ const artifacts = resolve(root, 'dist/release');
 const work = await mkdtemp(join(tmpdir(), 'supacms-clean-install-'));
 const environment = {...process.env};
 // A release smoke check must never inherit a hosted target or token.
-for (const name of Object.keys(environment)) if (/^(CMS_|SUPABASE_|DATABASE_URL$|PGLITE_DIR$|WEBHOOK_|SHOWCASE_|DOGFOOD_)/.test(name)) delete environment[name];
+for (const name of Object.keys(environment)) if (/^(CMS_|SUPABASE_|DATABASE_URL$|DATABASE_POOL_MAX$|PGLITE_DIR$|WEBHOOK_|SHOWCASE_|DOGFOOD_|API_RATE_LIMIT_|SCHEDULER_)/.test(name)) delete environment[name];
 environment.npm_config_audit = 'false';
 environment.npm_config_fund = 'false';
 const run = (command, args, cwd) => new Promise((resolve, reject) => {
@@ -88,7 +88,7 @@ try {
   await run('node', ['-e', "require('fs').mkdirSync(process.argv[1])", consumer], work);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({private: true, type: 'module'}));
   await run('npm', ['install', '--prefer-offline', join(artifacts, `supacms-client-${manifest.version}.tgz`)], consumer);
-  await run('node', ['--input-type=module', '-e', "for (const name of ['@supacms/client','@supacms/client/server','@supacms/client/preview','@supacms/client/tanstack','@supacms/client/next','@supacms/client/astro']) await import(name); console.log('Packaged SDK imports passed in a separate consumer')"], consumer);
+  await run('node', ['--input-type=module', '-e', "for (const name of ['@supacms/client','@supacms/client/delivery','@supacms/client/server','@supacms/client/preview','@supacms/client/tanstack','@supacms/client/next','@supacms/client/astro']) await import(name); console.log('Packaged SDK imports passed in a separate consumer')"], consumer);
   await run('node', ['--import', 'tsx', 'scripts/verify-mcp-package.ts', join(artifacts, `supacms-mcp-${manifest.version}.tgz`)], source);
   console.log('Release verification passed. No hosted services or existing content were changed.');
 } finally {
