@@ -1,0 +1,14 @@
+---
+import Shell from '../../layouts/Shell.astro';
+import {liveResult} from '../../lib/live';
+import {contentFor,isPreview,pageData} from '../../lib/cms';
+import {getLiveEntry,render} from 'astro:content';
+const loaded=await pageData(async()=>{
+const entry=liveResult(await getLiveEntry('handbook',{id:'fn-guide-'+Astro.params.slug,request:Astro.request}),Astro.response.headers).entry!;
+const {Content}=await render(entry);
+return {entry,Content,context:isPreview(Astro.request)?await (await contentFor(Astro.request)).context():null};
+});
+if(loaded.error)return loaded.error;
+const {entry,Content,context}=loaded.data;
+---
+<Shell title={String(entry.data.title)} section="Handbook" previewState={context} previewRevision={entry.data._cms.revision} watched={[entry.id]}><article class="article"><a href="/handbook" class="eyebrow">← HANDBOOK / CHAPTER {String(entry.data.chapter)}</a><h1>{String(entry.data.title)}</h1><p class="lede">{String(entry.data.summary)}</p><div class="prose" data-cms-entry={entry.id} data-cms-field="/body"><Content /></div><div class="callout"><h3>Make it concrete.</h3><p>Open the matching workshop panel, run an operation, and inspect the request and response. Everything goes through the real CMS API.</p><a class="button" href={'/workshop?tab='+Astro.params.slug}>Try this chapter ↗</a></div></article></Shell>

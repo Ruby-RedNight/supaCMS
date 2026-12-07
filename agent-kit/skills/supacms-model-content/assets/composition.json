@@ -1,0 +1,570 @@
+{
+  "components": [
+    {
+      "id": "text-section",
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "_type": {
+            "const": "text"
+          },
+          "body": {
+            "x-cms-richtext": true
+          }
+        },
+        "required": [
+          "_key",
+          "_type",
+          "body"
+        ]
+      }
+    },
+    {
+      "id": "slideshow-section",
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "_type": {
+            "const": "slideshow"
+          },
+          "slides": {
+            "type": "array",
+            "x-cms-keyed": true,
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "_key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "image": {
+                  "type": "string",
+                  "x-cms-asset": true
+                },
+                "link": {
+                  "x-cms-link": {
+                    "models": [
+                      "page",
+                      "article"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "_key",
+                "title"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "_key",
+          "_type",
+          "slides"
+        ]
+      }
+    },
+    {
+      "id": "article-list-section",
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "_key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "_type": {
+                "const": "article-list"
+              },
+              "mode": {
+                "const": "latest"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 24
+              },
+              "sort": {
+                "const": "publishedAt-desc"
+              }
+            },
+            "required": [
+              "_key",
+              "_type",
+              "mode",
+              "limit",
+              "sort"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "_key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "_type": {
+                "const": "article-list"
+              },
+              "mode": {
+                "const": "selected"
+              },
+              "items": {
+                "type": "array",
+                "x-cms-keyed": true,
+                "maxItems": 24,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "_key": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "article": {
+                      "type": "string",
+                      "x-cms-reference": "article"
+                    }
+                  },
+                  "required": [
+                    "_key",
+                    "article"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "_key",
+              "_type",
+              "mode",
+              "items"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shared-message-section",
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "_type": {
+            "const": "shared-message"
+          },
+          "message": {
+            "type": "string",
+            "x-cms-reference": "shared-message"
+          }
+        },
+        "required": [
+          "_key",
+          "_type",
+          "message"
+        ]
+      }
+    }
+  ],
+  "models": [
+    {
+      "id": "page",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route": {
+            "type": "string",
+            "x-cms-path": true
+          },
+          "sections": {
+            "type": "array",
+            "x-cms-keyed": true,
+            "maxItems": 30,
+            "items": {
+              "oneOf": [
+                {
+                  "x-cms-component": {
+                    "id": "text-section",
+                    "version": 1
+                  }
+                },
+                {
+                  "x-cms-component": {
+                    "id": "slideshow-section",
+                    "version": 1
+                  }
+                },
+                {
+                  "x-cms-component": {
+                    "id": "article-list-section",
+                    "version": 1
+                  }
+                },
+                {
+                  "x-cms-component": {
+                    "id": "shared-message-section",
+                    "version": 1
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "title",
+          "route",
+          "sections"
+        ],
+        "description": "A routable entry containing ordered page-owned sections and explicit shared references."
+      }
+    },
+    {
+      "id": "article",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route": {
+            "type": "string",
+            "x-cms-path": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Authored editorial date used by the application listing; not the CMS publication timestamp."
+          },
+          "body": {
+            "x-cms-richtext": true
+          }
+        },
+        "required": [
+          "title",
+          "route",
+          "publishedAt",
+          "body"
+        ]
+      }
+    },
+    {
+      "id": "shared-message",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "description": "A message with independent identity and publication, shared by reference."
+      }
+    },
+    {
+      "id": "navigation",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "items": {
+            "type": "array",
+            "x-cms-keyed": true,
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "_key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "link": {
+                  "x-cms-link": {
+                    "models": [
+                      "page",
+                      "article"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "_key",
+                "label",
+                "link"
+              ]
+            }
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ]
+      }
+    }
+  ],
+  "seed": {
+    "id": "recipe-seed",
+    "operations": [
+      {
+        "action": "entry.create",
+        "entry": "recipe-blog",
+        "model": "page",
+        "data": {
+          "title": "Blog",
+          "route": "/blog",
+          "sections": [
+            {
+              "_key": "intro",
+              "_type": "text",
+              "body": [
+                {
+                  "_type": "block",
+                  "_key": "paragraph",
+                  "style": "normal",
+                  "children": [
+                    {
+                      "_type": "span",
+                      "_key": "span",
+                      "text": "Welcome to the journal.",
+                      "marks": []
+                    }
+                  ],
+                  "markDefs": []
+                }
+              ]
+            },
+            {
+              "_key": "articles",
+              "_type": "article-list",
+              "mode": "latest",
+              "limit": 6,
+              "sort": "publishedAt-desc"
+            },
+            {
+              "_key": "picks",
+              "_type": "article-list",
+              "mode": "selected",
+              "items": [
+                {
+                  "_key": "first",
+                  "article": "recipe-story"
+                }
+              ]
+            },
+            {
+              "_key": "notice",
+              "_type": "shared-message",
+              "message": "recipe-message"
+            }
+          ]
+        }
+      },
+      {
+        "action": "entry.create",
+        "entry": "recipe-about",
+        "model": "page",
+        "data": {
+          "title": "About",
+          "route": "/about",
+          "sections": []
+        }
+      },
+      {
+        "action": "entry.create",
+        "entry": "recipe-story",
+        "model": "article",
+        "data": {
+          "title": "First story",
+          "route": "/blog/first",
+          "publishedAt": "2026-09-10T12:00:00Z",
+          "body": [
+            {
+              "_type": "block",
+              "_key": "paragraph",
+              "style": "normal",
+              "children": [
+                {
+                  "_type": "span",
+                  "_key": "span",
+                  "text": "Welcome to the journal.",
+                  "marks": []
+                }
+              ],
+              "markDefs": []
+            }
+          ]
+        }
+      },
+      {
+        "action": "entry.create",
+        "entry": "recipe-message",
+        "model": "shared-message",
+        "data": {
+          "text": "Subscribe for updates."
+        }
+      },
+      {
+        "action": "entry.create",
+        "entry": "recipe-nav",
+        "model": "navigation",
+        "data": {
+          "title": "Primary navigation",
+          "items": [
+            {
+              "_key": "blog",
+              "label": "Journal",
+              "link": {
+                "_type": "link",
+                "kind": "internal",
+                "entry": "recipe-blog"
+              }
+            },
+            {
+              "_key": "about",
+              "label": "About us",
+              "link": {
+                "_type": "link",
+                "kind": "internal",
+                "entry": "recipe-about"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "insert": {
+    "id": "recipe-insert",
+    "operations": [
+      {
+        "action": "entry.patch",
+        "entry": "recipe-blog",
+        "expected_revision": 1,
+        "operations": [
+          {
+            "op": "insert",
+            "path": "/sections",
+            "after": "intro",
+            "value": {
+              "_key": "gallery",
+              "_type": "slideshow",
+              "slides": [
+                {
+                  "_key": "team",
+                  "title": "Meet our team",
+                  "link": {
+                    "_type": "link",
+                    "kind": "internal",
+                    "entry": "recipe-about"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "reorder": {
+    "id": "recipe-reorder",
+    "operations": [
+      {
+        "action": "entry.patch",
+        "entry": "recipe-blog",
+        "expected_revision": 2,
+        "operations": [
+          {
+            "op": "move",
+            "path": "/sections",
+            "key": "gallery",
+            "after": "articles"
+          },
+          {
+            "op": "set",
+            "path": "/sections/@gallery/slides/@team/title",
+            "value": "Our people"
+          }
+        ]
+      }
+    ]
+  },
+  "routeChange": {
+    "id": "recipe-route",
+    "operations": [
+      {
+        "action": "entry.patch",
+        "entry": "recipe-about",
+        "expected_revision": 1,
+        "operations": [
+          {
+            "op": "set",
+            "path": "/route",
+            "value": "/company"
+          }
+        ]
+      }
+    ]
+  },
+  "latestQuery": {
+    "model": "article",
+    "order": [
+      {
+        "path": "/publishedAt",
+        "direction": "desc"
+      }
+    ],
+    "limit": 6
+  },
+  "navigationQuery": {
+    "model": "navigation",
+    "expand": 1
+  }
+}

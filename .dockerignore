@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!openapi.json
+!src/
+!src/**
+!scripts/
+!scripts/**
+!migrations/
+!migrations/**
+!ops/
+!ops/**
+!packages/
+!packages/client/
+!packages/client/src/
+!packages/client/src/**

@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test';
+
+test('save, publish, frozen snapshot, one-use launch, and mobile layout', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.locator('#status')).toContainText('Ready');
+  const published = await page.locator('#published h2').textContent();
+  const snapshot = await page.locator('#snapshot h2').textContent();
+  await page.screenshot({ path: 'preview-lab.png', fullPage: true });
+  await page.getByLabel('Heading', { exact: true }).fill('The next chapter starts here.');
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.locator('#status')).toContainText('Saved revision');
+  await expect(page.locator('#live h2')).toHaveText('The next chapter starts here.');
+  await expect(page.locator('#published h2')).toHaveText(published!);
+  await expect(page.locator('#snapshot h2')).toHaveText(snapshot!);
+  await page.getByRole('button', { name: 'Publish draft', exact: true }).click();
+  await expect(page.locator('#status')).toContainText('Published revision');
+  await expect(page.locator('#published h2')).toHaveText('The next chapter starts here.');
+  await expect(page.locator('#snapshot h2')).toHaveText(snapshot!);
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Open new snapshot' }).click();
+  const popup = await popupPromise;
+  await expect(popup.locator('h1')).toHaveText('The next chapter starts here.');
+  await expect(popup).toHaveURL(/\/preview$/);
+  const cookie = (await popup.context().cookies()).find(c => c.name === 'supacms_preview');
+  expect(cookie?.httpOnly).toBe(true);
+  await page.getByLabel('Heading', { exact: true }).fill('Another private change.');
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.locator('#live h2')).toHaveText('Another private change.');
+  await popup.reload();
+  await expect(popup.locator('h1')).toHaveText('The next chapter starts here.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});

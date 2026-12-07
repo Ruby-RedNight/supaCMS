@@ -1,0 +1,24 @@
+ALTER TABLE cms.entries ADD COLUMN owner_actor text;
+UPDATE cms.entries e SET owner_actor=r.actor FROM cms.revisions r WHERE r.entry_id=e.id AND r.revision=1;
+ALTER TABLE cms.entries ADD COLUMN archived_at timestamptz;
+ALTER TABLE cms.entries ADD COLUMN locale text NOT NULL DEFAULT 'und';
+ALTER TABLE cms.entries ADD COLUMN translation_key text;
+CREATE UNIQUE INDEX translation_locale ON cms.entries(translation_key,locale) WHERE translation_key IS NOT NULL;
+ALTER TABLE cms.credentials ADD COLUMN subject uuid UNIQUE;
+ALTER TABLE cms.credentials ADD COLUMN policy jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE cms.preview_sessions ADD COLUMN policy jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE cms.revision_references ADD COLUMN kind text NOT NULL DEFAULT 'reference';
+ALTER TABLE cms.revision_references ADD COLUMN fragment text;
+CREATE TABLE cms.revision_routes(entry_id text NOT NULL,revision integer NOT NULL,path text NOT NULL,PRIMARY KEY(entry_id,revision),FOREIGN KEY(entry_id,revision) REFERENCES cms.revisions(entry_id,revision));
+CREATE INDEX revision_route_path ON cms.revision_routes(path);
+CREATE TABLE cms.redirects(path text PRIMARY KEY,target_id text NOT NULL REFERENCES cms.entries(id));
+CREATE TABLE cms.locales(code text PRIMARY KEY,fallback text REFERENCES cms.locales(code));
+INSERT INTO cms.locales(code) VALUES('und');
+ALTER TABLE cms.revisions ADD COLUMN search_vector tsvector GENERATED ALWAYS AS (jsonb_to_tsvector('simple',data,'["string"]')) STORED;
+CREATE INDEX content_search ON cms.revisions USING gin(search_vector);
+CREATE INDEX content_data ON cms.revisions USING gin(data jsonb_path_ops);
+CREATE TABLE cms.rate_limits(bucket text PRIMARY KEY,window_start timestamptz NOT NULL DEFAULT now(),requests integer NOT NULL DEFAULT 1);
+DO $$ DECLARE t text; BEGIN
+ FOREACH t IN ARRAY ARRAY['revision_routes','redirects','locales','rate_limits'] LOOP EXECUTE format('ALTER TABLE cms.%I ENABLE ROW LEVEL SECURITY',t); END LOOP;
+END $$;
+REVOKE ALL ON ALL TABLES IN SCHEMA cms FROM PUBLIC;

@@ -1,0 +1,21 @@
+import {serve} from '@hono/node-server';
+import {Hono} from 'hono';
+import {randomUUID,timingSafeEqual} from 'node:crypto';
+import {connect} from '../src/db.js';
+import {createApp} from '../src/app.js';
+import {startScheduler} from '../src/scheduling.js';
+import {startWebhooks} from '../src/webhooks.js';
+import {issueToken,hash} from '../src/auth.js';
+process.loadEnvFile('.dogfood.env');
+if(!process.env.DATABASE_URL||!process.env.DOGFOOD_KEY)throw new Error('Initialize the local Supabase dogfood configuration first');
+const db=await connect(process.env.DATABASE_URL),api=createApp(db,{hooks:{'fn-story':[({data})=>({...data,...(typeof data.title==='string'?{title:data.title.trim()}:{}),...(typeof data.summary==='string'?{summary:data.summary.trim()}: {})})]}}),gateway=new Hono();
+gateway.use('*',async(c,next)=>{const supplied=hash(c.req.header('X-Dogfood-Key')??''),expected=hash(process.env.DOGFOOD_KEY!);if(!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return c.json({error:{code:'unauthorized',message:'Website gateway credential required'}},401);await next();});
+gateway.post('/_dogfood/session',async c=>{
+ const result=await db.transaction(async tx=>{const count=(await tx.query("SELECT count(*)::integer AS n FROM cms.credentials WHERE id LIKE 'play-%' AND NOT revoked AND expires_at>now()" )).rows[0].n;if(count>=100)throw new Error('Playground capacity reached');const name='play-'+randomUUID();const token=await issueToken(tx,name,['content:read','content:write','content:publish'],['playground-page','slideshow']);await tx.query("UPDATE cms.credentials SET policy=$2,expires_at=now()+interval '1 hour' WHERE id=$1",[name,JSON.stringify({own_only:true})]);return {token,entry:name};});return c.json(result);
+});
+gateway.get('/_dogfood/status',async c=>{await db.query('SELECT 1');return c.json({backend:'Supabase PostgreSQL',api:'supaCMS',mode:'live',storage:!!process.env.SUPABASE_STORAGE_BUCKET});});
+gateway.all('*',c=>api.fetch(c.req.raw));
+const scheduler=startScheduler(db,1000),webhooks=startWebhooks(db);
+const local=serve({fetch:api.fetch,hostname:'127.0.0.1',port:4310});const exposed=serve({fetch:gateway.fetch,hostname:'127.0.0.1',port:4313});
+console.log('Real supaCMS API: http://127.0.0.1:4310 • protected website gateway: http://127.0.0.1:4313 • PostgreSQL backend');
+for(const event of ['SIGINT','SIGTERM'])process.on(event,()=>{local.close();exposed.close(async()=>{await scheduler.stop();await webhooks.stop();await db.close();process.exit(0);});});

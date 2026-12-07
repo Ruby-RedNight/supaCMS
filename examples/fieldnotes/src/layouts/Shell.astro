@@ -1,0 +1,18 @@
+---
+import '../styles/site.css';
+const {title='Fieldnotes',section='Journal',previewState=null,watched=[],previewRevision=null}=Astro.props;
+---
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><title>{title} · Fieldnotes</title><meta name="description" content="A living publication and hands-on Supa CMS workshop, built with Astro."/></head><body>
+<header class="mast"><a class="wordmark" href="/">Fieldnotes<span class="edition">VOL. 01 / A LIVING PUBLICATION</span></a><nav><a class:list={{active:section==='Journal'}} href="/">Journal</a><a class:list={{active:section==='Workshop'}} href="/workshop">Workshop <span>↗</span></a><a class:list={{active:section==='Handbook'}} href="/handbook">Handbook</a></nav><span class="connection"><i></i> LOCAL / SUPA CMS</span></header>
+<main><slot/></main><footer><span>Fieldnotes / Made with Astro + Supa CMS</span><a href="/coverage">The feature ledger ↗</a><a href="/sdk">The client SDK ↗</a><span>Content is live. Your drafts stay yours.</span></footer>
+{previewState&&<div id="preview-mount" data-context={JSON.stringify(previewState)} data-watched={JSON.stringify(watched)} data-revision={previewRevision}></div>}
+<script>
+const mount=document.getElementById('preview-mount');
+if(mount){const {mountPreviewDock}=await import('@supacms/client/preview');const context=JSON.parse(mount.dataset.context!);
+const action=async(action:string,extra:any={})=>{const response=await fetch('/api/workshop/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,entry:context.entry,requestKey:crypto.randomUUID(),...extra})});const payload=await response.json();if(!response.ok)throw Error(payload.error?.message??'Could not read versions');return payload.result;};
+mountPreviewDock({context,entries:JSON.parse(mount.dataset.watched!),selectedVersion:context.mode==='live'?'live':mount.dataset.revision,
+ loadVersions:async()=>{const r=await action('versions');return [{value:'live',label:'Live · latest draft'},...r.items.map((v:any)=>({value:String(v.revision),label:'Revision '+v.revision+(v.revision===r.published?' · Published':'')+(v.revision===r.draft?' · Latest draft':'')}))];},
+ selectVersion:async value=>{const r=value==='live'?await action('preview',{mode:'live'}):await action('preview-revision',{revision:Number(value)});location.assign(r.launch_url);}
+});}
+</script>
+</body></html>

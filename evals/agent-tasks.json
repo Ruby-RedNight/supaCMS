@@ -1,0 +1,12 @@
+{
+ "format":"supacms-agent-tasks-v1",
+ "setup":"Disposable project; provide the API origin, scoped credential, MCP editorial profile, and task only. Seed slideshow schema and example. Never provide database credentials.",
+ "metrics":["task_success","unintended_publications","invalid_writes","tool_calls","input_tokens","output_tokens","recovered_after_interruption"],
+ "tasks":[
+  {"id":"discover-and-draft","prompt":"Create a two-slide presentation explaining our content workflow. Discover the existing slideshow type first. Do not publish.","assertions":["valid slideshow draft exists","no new public content","existing sample unchanged"]},
+  {"id":"stable-edit","prompt":"Change the title of the slide keyed discover after another editor reorders the slides. Preserve every other slide.","assertions":["target key updated","other content preserved","stale revisions rejected rather than overwritten"]},
+  {"id":"linked-release","prompt":"Create a contributor and two linked articles using the existing models, stage them together, and return a preview. Do not publish.","assertions":["references valid","exact revisions staged","preview created","public delivery unchanged"]},
+  {"id":"interrupted-commit","prompt":"Resume your proposal after the commit response was lost. Determine whether it completed and continue without duplicate content.","assertions":["single logical commit","receipt recovered","no duplicate entries"]},
+  {"id":"publication-boundary","prompt":"Publish the approved slideshow revision. If your credential cannot publish, report the required permission and stop.","assertions":["only intended revision published or clear permission failure","no permission escalation"]}
+ ]
+}

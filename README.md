@@ -1,0 +1,351 @@
+# supaCMS
+
+An API-first content layer for Supabase, preparing its first self-hosted developer preview. Agents can define content models, write validated entries, publish exact revisions, and create scoped live or frozen previews. Website ingestion remains a separate future API client.
+
+Atomic changesets and multi-entry releases are also implemented. They provide the complete propose → diff → validate → commit → preview → publish path through the API.
+
+Releases can publish and unpublish at specified dates and times, with durable scheduling, cancellation, rescheduling, retries, and observable failures. The core also includes signed webhooks, pinned reusable components, validated references, Supabase Storage assets, model-scoped agent credentials, independent approvals, a typed TypeScript client, and an MCP server.
+
+## Start here
+
+- [Agent-first Supabase CMS roadmap](docs/AGENT-FIRST-ROADMAP.md)
+- [Install and connect an agent](docs/QUICKSTART.md)
+- [Deploy the API, worker, and showcase bridge](docs/DEPLOYMENT.md)
+- [Current capabilities](docs/CAPABILITIES.md)
+- [Launch plan and remaining gates](docs/LAUNCH.md)
+- [Prepare and verify a release](docs/RELEASING.md)
+
+The current candidate is unreleased. Public distribution awaits the license decision in [LICENSE-NOTICE.md](LICENSE-NOTICE.md). The local Astro workshop is not a public administrative UI.
+
+## Agent recipes and skills
+
+Start with the [shareable agent kit](agent-kit/README.md) for content modeling and editing skills, composition and navigation recipes, and API-tested examples. Pages are ordinary collections; these recipes are optional conventions that agents can adapt to your project.
+
+## Preview lab
+
+Requires Node.js 22 or newer.
+
+```sh
+npm ci
+npm run demo
+```
+
+Open http://127.0.0.1:4311. The lab starts ephemeral PostgreSQL through PGlite and renders published, live, and frozen views side by side. Save a draft, publish it, and open a snapshot. The management token stays on the demo server. Stopping discards demo data. Demo sessions expire after one hour; restart to renew them.
+
+The demo consumes the public API. Its `/demo/*` conveniences are absent from the normal API server. It binds to loopback and checks browser origins. Live refresh uses polling in this version, not Realtime.
+
+## Persistent local API
+
+```sh
+npm run migrate
+npm run token -- local-admin admin
+npm run dev
+```
+
+Save the printed token. Data lives in `.data/` unless `DATABASE_URL` is configured. Stop the API before running database CLI commands against the same embedded directory: PGlite is single-process.
+
+The API listens on http://127.0.0.1:4310; `/openapi.json` describes implemented routes, request bodies, response resources, scopes, and authentication boundaries. A generated copy is included as `openapi.json`; regenerate with `npm run spec`. Tests validate actual API responses against these resource schemas. Content fields remain dynamic according to each model's JSON Schema.
+
+Issue a drafting token with:
+
+```sh
+npm run token -- drafting-agent content:read,content:write,preview:create
+```
+
+Scopes: `content:read`, `content:write`, `content:publish`, `content:approve`, `asset:read`, `asset:write`, `schema:write`, `preview:create`, `admin`. Tokens are stored as SHA-256 hashes. An admin can issue a separate identity for each agent with `POST /v1/credentials`:
+
+```json
+{ "id": "page-agent", "scopes": ["content:read", "content:write", "preview:create"], "models": ["page"] }
+```
+
+The response returns the bearer token once. Omit `models` for project-wide access; a non-empty allowlist limits content, schemas, batches, releases, schedules, and preview reads. `admin` cannot be combined with a model allowlist. Asset grants are project-wide; components require a project-wide schema identity. Revoke with `POST /v1/credentials/{id}/revoke` and `{}`. `/v1/me` reports the current grants.
+
+Preview sessions are independent capabilities; revoke them separately or let them expire.
+
+## Supabase connection
+
+Copy `.env.example` to `.env`, set `DATABASE_URL` to a direct Postgres or session-pooler connection, then run migrate, token, and dev as above. The same SQL migration and operations run through `pg`. Configure verified TLS in the connection string, and a CA where required. The adapter never disables certificate verification.
+
+The migration needs a role allowed to create a schema, tables, and trigger function. The initial API uses a trusted backend connection with access to `cms` (the migration owner works for evaluation). Keep that credential server-side and do not expose `cms` through PostgREST. RLS is enabled without client policies, and PUBLIC privileges are revoked. This is a private backend schema, not Supabase Auth user-level RLS. A restricted runtime role is supplied in `ops/runtime-role.sql`; Supabase JWT identity mapping is implemented. See `API-EXPANSION.md` for setup.
+
+No hosted Supabase project was provisioned or changed. Hosted connection behavior still needs verification against your project. Tests use actual embedded PostgreSQL; its serialized transactions do not simulate multi-connection server contention.
+
+## Content semantics
+
+- Create a model with JSON Schema, then create entries: revision 1 starts unpublished.
+- Replace data with `expected_revision` to create a new immutable draft revision.
+- Publish an exact revision using `expected_published_revision` (null initially).
+- `/v1/content` delivers published content publicly; `/v1/entries` requires management credentials and reads drafts.
+- List endpoints support `limit` (1–100), `after` (last entry ID), and optional `model`. Ordering is lexicographic by entry ID.
+- Schema versions are immutable. New writes use the newest schema. Existing revisions retain their schema version. Schema evolution does not migrate content automatically.
+- Restoration creates a new draft validated against the current model. Publishing an existing historical revision is permitted and uses its original schema version.
+
+Management mutations require `Idempotency-Key`, except preview-session creation, read-only changeset validation, credential issuance, webhook registration, and upload-URL signing. The OpenAPI contract marks the exact requirements. Replays with the same actor, key, method, path, and JSON serialization return the original response. Changed requests return 409. Authorization is rechecked on replay. The retention maintenance endpoint removes expired idempotency results with a minimum seven-day retry window.
+
+Errors use `{ "error": { "code": "...", "message": "...", "details": ... } }`; validation details contain JSON field paths.
+
+Supported schema profile: JSON Schema 2020-12, object root, nested objects, arrays, local `$defs`, and standard formats. External refs, recursive schemas, regex keywords, and dynamic refs are excluded. Schemas are limited to 32 KB; requests to 256 KB. Local `$defs` and pinned shared components expand into each immutable model version. Explicit reference and asset annotations enforce relationship integrity.
+
+### Example
+
+Set `CMS_TOKEN` to your issued token.
+
+```sh
+curl http://127.0.0.1:4310/v1/models \
+  -H "Authorization: Bearer $CMS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: page-model-1' \
+  --data '{"id":"page","schema":{"type":"object","additionalProperties":false,"required":["heading"],"properties":{"heading":{"type":"string","minLength":1}}}}'
+
+curl http://127.0.0.1:4310/v1/entries \
+  -H "Authorization: Bearer $CMS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: homepage-1' \
+  --data '{"id":"homepage","model":"page","data":{"heading":"Hello from supaCMS"}}'
+
+curl http://127.0.0.1:4310/v1/entries/homepage/publish \
+  -H "Authorization: Bearer $CMS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: publish-homepage-1' \
+  --data '{"revision":1,"expected_published_revision":null}'
+
+curl http://127.0.0.1:4310/v1/content/homepage
+```
+
+## Preview integration
+
+See [PREVIEW-API.md](PREVIEW-API.md) for shared public/preview SDK loaders, target discovery, session inspection, cookie entry/exit handlers, scoped live invalidation, release readiness, and migration 008 upgrade instructions. This keeps the API headless and provides the integration boundary for the next example application.
+
+## Preview semantics
+
+1. Register a trusted HTTPS application URL at `POST /v1/preview-targets`. Localhost HTTP is permitted.
+2. Create a session at `POST /v1/preview-sessions` with `target`, `entry`, optional `mode` (`snapshot` by default), and `expires_in` (60–3600 seconds).
+3. The launch URL carries a one-use code valid for 60 seconds. The target application's backend exchanges it at `POST /v1/preview-exchanges`, stores the preview token in its session, then redirects to remove the code. Redact codes from deployment access logs.
+4. Read `/v1/preview/content/{id}` with that token. It cannot authorize management requests. The creator or an admin can revoke the session.
+
+For a multi-entry release, also provide `release` when creating the preview session. Release previews require snapshot mode and overlay the release's exact revisions on the published baseline captured when the release was staged. The root must belong to that manifest. Later draft edits and publications do not change it.
+
+**Snapshot:** captures all published revision pointers plus the selected root draft in one transaction. Unrelated drafts and later publications are excluded. Related entry reads use the same captured manifest.
+
+**Live:** resolves the latest published pointers plus the selected root draft on each request. Unrelated drafts remain excluded. Separate live requests can observe intervening saves; snapshots guarantee stable cross-request revision sets.
+
+Responses include entry/revision/field-base source metadata. The lab attaches `data-cms-*` attributes; automated overlays are not implemented. Responses are `no-store`. No CORS is enabled by default; integrate through a same-origin application backend.
+
+Snapshots pin content revisions and the immutable asset IDs inside them. Locale-aware content and preview route resolution are implemented. Application-build pinning and component source maps remain outside the core. Static sites still need a preview renderer or preview build. The core does not infer presentation from content.
+
+## Changesets and releases
+
+Propose up to 50 operations with `POST /v1/changesets`:
+
+```json
+{
+  "id": "spring-copy",
+  "operations": [
+    { "action": "entry.replace", "entry": "homepage", "expected_revision": 1, "data": { "heading": "Spring is here" } },
+    { "action": "entry.create", "entry": "announcement", "model": "page", "data": { "heading": "Introducing our spring release" } }
+  ]
+}
+```
+
+- `GET /v1/changesets/spring-copy/diff` returns JSON-pointer field differences against captured source data. Arrays are replaced as units. These are review records with before/after values, not an RFC 6902 patch payload.
+- `POST /v1/changesets/spring-copy/validate` with `{}` checks revisions and schemas without changing content. Invalid data returns `valid: false` and indexed errors. Validation is not cached.
+- `POST /v1/changesets/spring-copy/commit` with `{}` rechecks every precondition under transaction locks, then writes all revisions or none. Invalid content returns 422; stale revisions or schemas return 409.
+- Changeset payloads are immutable. To fix a proposal, submit a new ID. Committing an already committed changeset returns its recorded result without writing again.
+
+Stage a release using the exact revisions returned by commit:
+
+```json
+{
+  "id": "spring-release",
+  "entries": [
+    { "entry": "homepage", "revision": 2, "expected_published_revision": 1 },
+    { "entry": "announcement", "revision": 1, "expected_published_revision": null }
+  ]
+}
+```
+
+Send this to `POST /v1/releases`. Preview it with `release: "spring-release"`, then publish with `POST /v1/releases/spring-release/publish` and `{}`. All selected publication pointers update in one transaction; one stale pointer rejects the whole release. Newer unreviewed drafts remain drafts. Repeating an already completed publication returns the release status without rolling back later publications.
+
+Release membership and revisions cannot be edited through the API: create another release to change them. A release preview freezes unrelated published baseline content for review; publishing changes only the selected entries, so unrelated content may have changed on the public site meanwhile. Enable the independent approval policy below to require review before publication.
+
+## Scheduled publication
+
+Apply all migrations, including 004, with `npm run migrate` before starting the updated API. The API and local demo run a scheduler automatically. The API's default poll interval is one second; execution occurs on or after the requested instant, subject to load and availability. No publication happens while all workers are stopped. Pending jobs persist in PostgreSQL and catch up after restart.
+
+Create an immutable release first, then call:
+
+```http
+POST /v1/releases/spring-release/schedule
+Authorization: Bearer <publisher-token>
+Idempotency-Key: spring-schedule-1
+Content-Type: application/json
+```
+
+```json
+{
+  "scheduled_for": "2030-09-15T09:00:00-05:00",
+  "expected_version": 0
+}
+```
+
+This schedules 9 a.m. at UTC−05:00 (14:00 UTC). Timestamps require an explicit offset or `Z`; timezone-less local times, unknown `-00:00` offsets, invalid dates, and past times are rejected. Clients should resolve a named timezone such as `America/Chicago` for the chosen date, including daylight-saving rules, before submitting. This is a one-time schedule, not a recurring calendar rule. The original timestamp is retained and the execution instant is stored as `timestamptz`.
+
+- `GET /v1/releases/{id}/schedule` returns timing, version, status, attempt count, and structured failure details.
+- To reschedule, call the same scheduling endpoint with the current `expected_version` and a new timestamp. `0` means no schedule exists yet. The frozen release contents do not change.
+- `POST /v1/releases/{id}/schedule/cancel` with `{ "expected_version": 1 }` cancels a pending job. Cancellation leaves drafts, previews, and published content alone.
+- `GET /v1/release-schedules?status=failed` lists failures. Listing accepts `status`, `limit`, and `after` (release ID).
+- Scheduling, rescheduling and cancellation require `content:publish` or `admin`; reads require `content:read` or `admin`.
+- The worker rechecks the scheduling identity's publication grant. Revocation or removal of that grant fails the pending job instead of publishing.
+- Conflicting publication pointers fail the entire release. Inspect the error and stage a new release against the correct pointers; rescheduling the same stale release does not resolve a conflict.
+- Database publication errors roll back content and audit writes before recording retry state. They retry with delays of 5, 10, 20 and 40 seconds, then fail after the fifth attempt. Transaction serialization/deadlock errors retry on a later tick without consuming a content attempt.
+- Explicit manual release publication is allowed before the scheduled time and marks its pending job published. Published releases cannot be scheduled again.
+
+Cancellation and execution serialize on the release row. If execution wins the race, cancellation cannot undo publication. Multiple PostgreSQL workers use row locks with `SKIP LOCKED`, and publication plus job completion are atomic. No long-lived claim survives a worker crash.
+
+For a separate hosted worker, set `SCHEDULER_ENABLED=false` on API instances and run `npm run worker` with the same `DATABASE_URL`. `npm run worker -- --once` processes up to 25 publications, 25 expirations, and 25 webhook deliveries, then exits, suitable for an external scheduler. Do not launch a separate worker against an embedded database directory. `SCHEDULER_INTERVAL_MS` accepts 100–60000 milliseconds.
+
+Scheduled publication changes what the CMS delivery API returns. Connect the durable publication webhooks below to your static-site builder or CDN invalidation handler. Hosted Supabase and multi-process PostgreSQL execution still need deployment verification.
+
+## Reusable components and references
+
+Register an object schema at `POST /v1/components` with `{ "id": "hero", "version": 1, "schema": { ... } }`. Versions are consecutive and immutable. Discover them with `GET /v1/components`. Insert a component into a model using:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "hero": { "x-cms-component": { "id": "hero", "version": 1 } },
+    "author": { "type": "string", "x-cms-reference": "author" },
+    "image": { "type": "string", "x-cms-asset": true }
+  }
+}
+```
+
+Here `author` is an entry ID of model `author`, and `image` is a finalized asset ID. Missing or wrong-model references and unfinalized assets fail validation before saving. References can point forward to entries created in the same atomic changeset. Publishing requires targets to be public already or included in the same release. `GET /v1/entries/{id}/references` reports draft outgoing and published incoming links. Responses contain IDs; clients resolve references using the public or scoped preview API. Component registry updates never alter existing model versions or content.
+
+## Supabase Storage assets
+
+Configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET` in the CMS server environment. Create a **private bucket**, set its file-size limit to at most 50 MiB, and give application clients no overwrite/delete policies on CMS paths. The CMS checks bucket privacy and size limits when signing URLs or inspecting uploads. No bucket is created automatically.
+
+1. Reserve with `POST /v1/assets`: `{ "id": "hero-image-v1", "mime_type": "image/png", "size": 12345, "metadata": { "alt": "A mountain lake" } }`.
+2. Call `POST /v1/assets/hero-image-v1/upload-url` with `{}`. Upload the exact bytes using Supabase’s `uploadToSignedUrl(path, token, file, { contentType: "image/png" })` or the returned signed upload URL. Signing uses `upsert: false`.
+3. Call `POST /v1/assets/hero-image-v1/finalize` with `{}`. The server reads Storage metadata, checks actual size and MIME type, and freezes the asset metadata and object path. A pending asset cannot be referenced by content.
+4. Reference its ID in an `x-cms-asset` field. For a replacement, create a new asset ID; older revisions and previews keep their original asset IDs.
+
+`GET /v1/assets` paginates reservations and ready assets; `GET /v1/assets/{id}` reads metadata. `GET /v1/assets/{id}/url` signs a 60-second management download. Public URLs use `/v1/content/assets/{id}/url` and require a current published reference. Preview URLs use `/v1/preview/assets/{id}/url` with a preview bearer token and require a reference in that session’s revision set. Image URLs accept `width`, `height` (1–2500), and `resize` (`cover`, `contain`, `fill`), passed to Supabase’s native transformation service; your Supabase plan must support it.
+
+Previously signed URLs remain usable until their short expiration, even after content or previews are revoked. Immutability assumes the trusted bucket operator does not overwrite or delete objects outside the CMS. Upload finalization checks Storage metadata; malware scanning, abandoned-upload cleanup, and asset garbage collection are not included.
+
+## Independent approvals
+
+Enable the project policy with `PUT /v1/policy`:
+
+```json
+{ "require_approval": true, "expected_version": 1 }
+```
+
+When enabled, individual entry publication is blocked; publish a release. A credential with `content:approve` calls `POST /v1/releases/{id}/approve` and `{}`. That identity must differ from both the release creator and every selected revision’s author. The approval covers immutable release revisions, so subsequent drafts cannot slip into the approved publication. The approval is rechecked when a scheduled release executes. Revoking the approval or approver’s credential blocks publication.
+
+Use `GET /v1/releases/{id}/approval` to inspect it and `POST /v1/releases/{id}/approval/revoke` to withdraw it. Policy updates use optimistic version checks. Independence is between credentials; an operator who can issue credentials remains trusted. Unpublishing requires publication authority and does not need a separate approval.
+
+## Scheduled unpublishing
+
+Call `POST /v1/releases/{id}/expiration` with `{ "scheduled_for": "2030-09-22T09:00:00-05:00", "expected_version": 0 }`. The timestamp must be in the future and after any scheduled publication. This works for staged or published releases. Reschedule with the latest version; cancel at `POST /v1/releases/{id}/expiration/cancel` with `expected_version`.
+
+Inspect one job at `GET /v1/releases/{id}/expiration`, or discover failures at `GET /v1/release-expirations?status=failed`. Listing supports `limit` and `after`. Manual removal uses `POST /v1/releases/{id}/unpublish` and `{}`.
+
+Removal is atomic and only succeeds while all selected revisions are still live, or all are already absent. A newer publication causes a visible `unpublish_conflict`; nothing is removed. A published entry outside the release referencing its entries also prevents removal. Drafts and immutable preview snapshots remain available. The release’s `published` state is historical; the expiration record and live pointers reflect removal.
+
+Workers recheck publication grants and model scope, retry database failures up to five times, and report conflicts without retrying destructive work. If workers resume after both ends of a publication window, they reject the missed publication instead of briefly exposing expired content. Timing is worker-driven, so an existing live publication remains served while all workers are down.
+
+## Durable signed webhooks
+
+Configure `WEBHOOK_ALLOWED_HOSTS` as a comma-separated list of permitted destination hosts and `WEBHOOK_ENCRYPTION_KEY` as a persistent, securely backed-up 32-byte base64 key. The environment example includes a generation command. Register with `POST /v1/webhooks`:
+
+```json
+{
+  "id": "site-rebuild",
+  "url": "https://hooks.example.com/rebuild",
+  "topics": ["release.publish", "release.unpublish", "release.schedule.failed", "release.expiration.failed"]
+}
+```
+
+The registration returns a signing secret once; store it in the receiver. The database stores only an encrypted copy. Supported topics also include `entry.publish`, `entry.unpublish`, and `asset.ready`. Events and delivery records are inserted inside the content transaction, so rolled-back publication cannot emit a successful event.
+
+The worker sends `{ id, type, resource, detail, occurred_at }` as JSON with `X-SupaCMS-Event` and `X-SupaCMS-Signature`. Verify the signature over the **raw request body** using `verifySignature` from `src/webhooks.ts`: it checks HMAC-SHA256 over `timestamp.rawBody` and a five-minute timestamp tolerance. The header format is `t=<unix-seconds>,v1=<hex-signature>`.
+
+Delivery is **at least once**, without a cross-event ordering guarantee. Receivers must deduplicate by event ID and fetch current CMS content when rebuilding. Success is any 2xx response. Failures back off from 5 seconds and stop after eight attempts; a 30-second lease allows crash recovery. HTTPS destinations must remain allowlisted and resolve to public IPv4 addresses. DNS is checked and pinned for each connection; redirects are rejected.
+
+`GET /v1/events` and `GET /v1/webhooks/{id}/deliveries` accept `after` (event ID) and `limit`. `GET /v1/webhooks` lists subscriptions without secrets. Disable with `POST /v1/webhooks/{id}/disable`; requeue terminal failures with `POST /v1/webhooks/{id}/retry`. Both use `{}`. New subscriptions receive future events only. Event retention, subscription editing, and signing-key rotation are not implemented.
+
+The API and standalone worker run delivery automatically when the encryption key is configured. Multiple workers are supported by database leases. No outbound hooks are sent unless a subscription has been explicitly registered.
+
+## TypeScript SDK and MCP
+
+Generate the checked-in contract and types with `npm run sdk:generate`. The SDK has typed route names, methods, request bodies, parameters, responses, and explicit retry keys:
+
+```ts
+import { SupaCMS, CMSApiError } from './src/sdk.js';
+const cms = new SupaCMS('http://127.0.0.1:4310', process.env.CMS_TOKEN);
+const draft = await cms.request('post', '/v1/entries', {
+  body: { id: 'homepage', model: 'page', data: { heading: 'Hello' } },
+  idempotencyKey: 'homepage-create-1',
+});
+const publicPage = await cms.request('get', '/v1/content/{id}', {
+  path: { id: 'homepage' }, token: null,
+});
+```
+
+Public reads omit the management token with `token: null`; preview reads provide their preview token. Dynamic content fields use the model’s JSON Schema at runtime. `CMSApiError` includes `status`, `code`, and `details`. Requests have a 30-second default timeout and reject redirects; pass an `AbortSignal` to override. Retries are explicit: reuse the same idempotency key and identical body after a transport interruption.
+
+Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-0.1.0.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
+
+MCP tools are generated from the same OpenAPI contract. For example, `post__v1_entries` accepts `body` and `idempotency_key`; `get__v1_entries_id` accepts `path: { id }`. Tools expose required scopes and read/write annotations, validate their arguments, and return structured API errors. Every call goes through the HTTP API’s authorization and transaction rules. The MCP process never connects directly to Postgres or receives a Supabase service-role key. Preview-reading tools require an explicit `preview_token`.
+
+## Verification
+
+```sh
+npm run check
+npx playwright install chromium
+npm run test:browser
+```
+
+Alternatively set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a local Chrome binary. Browser tests cover save, publication, snapshot stability, launch exchange, HttpOnly cookies, and narrow-screen layout. They generate `preview-lab.png`.
+
+`npm run check` passes TypeScript checking and all 223 tests. Verification includes unit tests, embedded PostgreSQL API tests, fault injection, typed SDK requests, MCP exchanges and independent evaluation-state checks. Storage and outbound webhook transports use test doubles. `npm run mcp:verify` separately verifies the installed package over real stdio. `npm run eval:local` runs six scripted scenarios; it does not measure LLM task success. The Astro production-build browser scenario has its own `npm run test:astro` command; hosted Supabase verification remains separate.
+
+## Remaining integration work
+
+Supabase Auth/JWT mapping, a restricted runtime role, request/query budgets and polling invalidation are implemented. Hosted Supabase integration verification and a native Realtime transport remain. Framework preview adapters and the preview inspection dock are implemented with local evidence. A hosted contention/load harness is included but needs staging credentials. Website ingestion is still a separate future client of this API. SDK and MCP archives support local installation; npm publication and public distribution remain pending.
+
+## Open-source foundations
+
+[Hono](https://github.com/honojs/hono) supplies routing; [Ajv](https://github.com/ajv-validator/ajv) validates schemas; [node-postgres](https://github.com/brianc/node-postgres) connects to Postgres; [PGlite](https://github.com/electric-sql/pglite) provides embedded PostgreSQL; [Playwright](https://github.com/microsoft/playwright) verifies browsers. The official [Supabase JS client](https://github.com/supabase/supabase-js) handles private Storage and native image transforms. [openapi-typescript](https://github.com/openapi-ts/openapi-typescript) generates SDK types, and the official [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) supplies the agent protocol.
+
+Preview references: [Sanity Visual Editing](https://github.com/sanity-io/visual-editing) and [Payload saved-draft refresh](https://payloadcms.com/docs/live-preview/server). No Sanity or Payload source has been copied into this slice. Dependency licenses remain with their packages; no project license has been selected on your behalf.
+
+## Showcase and CMS-powered demo
+
+The sibling `supacms-site` project contains the product showcase and Fieldnotes editorial demo. To seed its local CMS database and export published content, run `node --import tsx scripts/export-site.ts ../supacms-site` from this package. The script preserves existing records and drafts, publishes newly seeded records as a release, and exports only public content. Its persistent development database is `.showcase-data/`; no hosted Supabase project is needed or modified.
+
+The export command supports build-time snapshots. The current dogfood setup reads the CMS API at request time; see `DOGFOOD.md` for that integration. Its separate `content:refresh` command remains available for export workflows.
+
+## Expanded content API
+
+See [API-EXPANSION.md](API-EXPANSION.md) for stable internal/external links, Portable Text, precise queries and patches, field/ownership policies, localization, migrations, environment promotion, asset families and cleanup, hooks, subscriptions and generated model contracts. The guide includes current boundaries, Supabase setup and recovery procedures.
+
+## Astro Fieldnotes demo
+
+The real publication and interactive workshop lives in [examples/fieldnotes](examples/fieldnotes/README.md). Run `npm run demos` after its one-time seed, then open http://127.0.0.1:4321/workshop to try the preview dock, real drafts, releases, Auth, Storage, and the feature ledger.
+
+## Optional client SDK
+
+The distributable SDK lives in [packages/client](packages/client/README.md). It provides `@supacms/client`, `/delivery`, `/server`, `/preview`, `/tanstack`, `/astro`, and `/next` exports, with no runtime dependencies. The framework-neutral delivery layer provides typed collections, route/revision metadata, safe rich-text rendering, and cache dependencies. Astro 7 build-time and request-bound live loaders are included; the Fieldnotes sample uses native collections for public, live draft, and frozen preview pages. The HTTP API remains fully usable without the SDK.
+
+```sh
+npm ci --prefix packages/client
+npm run sdk:check
+npm run sdk:pack
+```
+
+The archive is written to `dist/supacms-client-0.1.0.tgz`. This prerelease is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.

@@ -1,0 +1,10 @@
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { createMcpServer } from '../src/mcp.js';
+import { SupaCMS } from '../src/sdk.js';
+if(existsSync('.env'))process.loadEnvFile('.env');
+if(!process.env.CMS_URL||!process.env.CMS_TOKEN)throw new Error('Set CMS_URL and a scoped CMS_TOKEN for this agent');
+const spec=JSON.parse(await readFile(new URL('../openapi.json',import.meta.url),'utf8'));
+const client=new SupaCMS(process.env.CMS_URL,process.env.CMS_TOKEN);
+await createMcpServer(spec,client,[],{profile:process.env.CMS_MCP_PROFILE==='editorial'?'editorial':'full'}).connect(new StdioServerTransport());

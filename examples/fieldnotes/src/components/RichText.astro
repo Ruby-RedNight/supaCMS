@@ -1,0 +1,9 @@
+---
+const {blocks=[],entry,field='body'}=Astro.props;
+---
+<div class="prose" data-cms-entry={entry} data-cms-field={'/'+field}>
+{blocks.map((b:any)=>{
+ const Tag=b.style==='h1'?'h2':b.style==='h2'?'h2':b.style==='h3'?'h3':b.style==='blockquote'?'blockquote':'p';
+ return <Tag>{(b.children??[]).map((s:any)=>s.marks?.includes('strong')?<strong>{s.text}</strong>:s.marks?.includes('em')?<em>{s.text}</em>:s.marks?.includes('code')?<code>{s.text}</code>:s.text)}</Tag>
+})}
+</div>

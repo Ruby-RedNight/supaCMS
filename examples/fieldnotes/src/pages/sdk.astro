@@ -1,0 +1,6 @@
+---
+import Shell from '../layouts/Shell.astro';
+import {getCollection} from 'astro:content';
+const snapshot=await getCollection('handbookSnapshot');
+---
+<Shell title="The Supa CMS SDK"><article class="article"><span class="eyebrow">THE OPTIONAL CLIENT</span><h1>Your framework.<br/>Your content.</h1><p class="lede">Fieldnotes now runs on @supacms/client. The journal, authors, and handbook use Astro’s native live collections. One request-bound content view powers published pages, live drafts, and frozen previews.</p><div class="callout"><h2>Two ways to connect Astro.</h2><p>The <a href="/handbook">live handbook</a> fetches chapters in the current content view on each request. The list below comes through Astro’s build-time content loader, captured during the latest content sync.</p><p>{snapshot.length} chapters loaded through <code>supaLoader</code>.</p></div><ul>{snapshot.map(e=><li>{String(e.data.title)}</li>)}</ul><p>TanStack Query helpers provide reusable query options and cancellation. Next.js helpers connect preview cookies to App Router handlers and server components.</p><a class="button" href="/workshop?entry=fn-versions&tab=preview">Try the packaged preview dock ↗</a></article></Shell>

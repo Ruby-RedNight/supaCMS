@@ -1,0 +1,65 @@
+{
+  "name": "@supacms/client",
+  "version": "0.1.0",
+  "description": "Optional typed Supa CMS client, preview helpers and framework adapters",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE-NOTICE.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    "./delivery": {
+      "types": "./dist/delivery.d.ts",
+      "default": "./dist/delivery.js"
+    },
+    ".": {
+      "types": "./dist/sdk.d.ts",
+      "default": "./dist/sdk.js"
+    },
+    "./server": {
+      "types": "./dist/preview-session.d.ts",
+      "default": "./dist/preview-session.js"
+    },
+    "./preview": {
+      "types": "./dist/preview-dock.d.ts",
+      "default": "./dist/preview-dock.js"
+    },
+    "./tanstack": {
+      "types": "./dist/tanstack.d.ts",
+      "default": "./dist/tanstack.js"
+    },
+    "./astro": {
+      "types": "./dist/astro.d.ts",
+      "default": "./dist/astro.js"
+    },
+    "./next": {
+      "types": "./dist/next.d.ts",
+      "default": "./dist/next.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck:adapters": "tsc --ignoreConfig --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler tests/types.ts"
+  },
+  "peerDependencies": {
+    "astro": "^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "astro": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@tanstack/query-core": "^5.0.0",
+    "astro": "^7.3.2",
+    "next": "^16.3.4",
+    "typescript": "^6.0.3"
+  }
+}

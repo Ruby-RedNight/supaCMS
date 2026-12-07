@@ -1,0 +1,13 @@
+---
+import Shell from '../../layouts/Shell.astro';
+import {getLiveCollection} from 'astro:content';
+import {liveResult} from '../../lib/live';
+import {contentFor,isPreview,pageData} from '../../lib/cms';
+const loaded=await pageData(async()=>{
+const result=liveResult(await getLiveCollection('handbook',{request:Astro.request}),Astro.response.headers);
+return {guides:result.entries??[],context:isPreview(Astro.request)?await (await contentFor(Astro.request)).context():null};
+});
+if(loaded.error)return loaded.error;
+const {guides,context}=loaded.data;
+---
+<Shell title="The handbook" section="Handbook" previewState={context} watched={guides.map(g=>g.id)}><div class="page-heading"><div><span class="eyebrow">LEARN BY DOING</span><h1>The open handbook.</h1><p class="intro">Nine short chapters. Real content, real API calls, and a workshop to try each idea. These chapters are content in Supa CMS too.</p></div><a class="button" href="/workshop">Go to the workshop ↗</a></div><div class="handbook-grid">{guides.map(g=><a class="handbook-card" href={'/handbook/'+g.id.replace('fn-guide-','')}><span class="chapter">{String(g.data.chapter)}</span><h2>{String(g.data.title)}</h2><p class="muted">{String(g.data.summary)}</p><span class="eyebrow">{String(g.data.topic)} ↗</span></a>)}</div></Shell>

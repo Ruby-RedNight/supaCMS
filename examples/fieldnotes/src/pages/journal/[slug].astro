@@ -1,0 +1,23 @@
+---
+import Shell from '../../layouts/Shell.astro';
+import {getLiveEntry,render} from 'astro:content';
+import {liveResult} from '../../lib/live';
+import {contentFor,isPreview,pageData} from '../../lib/cms';
+const loaded=await pageData(async()=>{
+const content=await contentFor(Astro.request);
+const entry=liveResult(await getLiveEntry('stories',{path:'/journal/'+Astro.params.slug,request:Astro.request}),Astro.response.headers).entry!;
+const d=entry.data;
+const author=liveResult(await getLiveEntry('authors',{id:d.author,request:Astro.request}),Astro.response.headers).entry!;
+const related=d.next?.kind==='internal'?liveResult(await getLiveEntry('stories',{id:d.next.entry,request:Astro.request}),Astro.response.headers).entry!:null;
+const asset=d.attachment?await content.asset(d.attachment):null;
+const context=isPreview(Astro.request)?await content.context():null;
+const {Content}=await render(entry);
+return {entry,d,author,asset,context,related,Content};
+});
+if(loaded.error)return loaded.error;
+const {entry,d,author,asset,context,related,Content}=loaded.data;
+if(d._cms.redirect&&d._cms.path)return Astro.redirect(d._cms.path,307);
+---
+<Shell title={String(d.title)} previewState={context} previewRevision={d._cms.revision} watched={[entry.id,author.id,...(related?[related.id]:[])]}>
+<article class="article"><a class="eyebrow" href="/">← THE JOURNAL</a><div class="meta"><span>{String(d.category)}</span><span>{d.meta.readingTime} MIN READ</span><span>{d.meta.edition}</span></div><h1 data-cms-entry={entry.id} data-cms-field="/title">{String(d.title)}</h1><p class="lede" data-cms-entry={entry.id} data-cms-field="/summary">{String(d.summary)}</p><div class="row"><a href={String(author.data.route)}>By {String(author.data.name)}</a><span class="pill">Revision {d._cms.revision}</span><a class="button secondary" href={'/workshop?entry='+entry.id}>Edit in workshop ↗</a></div><div class="prose" data-cms-entry={entry.id} data-cms-field="/body"><Content /></div>{(d.blocks??[]).map(b=><aside class="callout" data-cms-entry={entry.id} data-cms-field={'/blocks/@'+b._key+'/text'}><h3>{b.title}</h3><p>{b.text}</p></aside>)}{asset&&<p><a href={asset.url} target="_blank" rel="noreferrer">Download the story attachment ↗</a><small> · Private Storage, signed for this content view</small></p>}{related&&<div class="story-card"><span class="eyebrow">KEEP READING</span><h2><a href={String(related.data.route)}>{String(related.data.title)} ↗</a></h2></div>}</article>
+</Shell>

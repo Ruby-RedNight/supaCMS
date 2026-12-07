@@ -1,0 +1,5 @@
+---
+import Shell from '../layouts/Shell.astro';
+import {coverage} from '../lib/coverage';
+---
+<Shell title="The feature ledger" section="Handbook"><div class="page-heading"><div><span class="eyebrow">DOGFOOD, WITH RECEIPTS</span><h1>The feature ledger.</h1><p class="intro">What this application actually exercises, and what still requires integration or operator configuration. A feature list is only useful when you can try it.</p></div><a href="/workshop" class="button">Open the workshop ↗</a></div><div style="overflow-x:auto"><table><thead><tr><th>Capability</th><th>Demo coverage</th><th>Try it</th></tr></thead><tbody>{coverage.map(([name,state,tab,detail])=><tr><td><strong>{name}</strong></td><td><span class:list={['pill',{green:state==='Working exercise'}]}>{state}</span><p class="muted">{detail}</p></td><td><a href={'/workshop?tab='+tab}>Workshop ↗</a></td></tr>)}</tbody></table></div></Shell>

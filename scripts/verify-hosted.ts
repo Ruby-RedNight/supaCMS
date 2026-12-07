@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {SupaCMS} from '../src/sdk.js';
+if(!process.env.CMS_URL||!process.env.CMS_TOKEN)throw new Error('Set CMS_URL and CMS_TOKEN for a disposable hosted staging project');
+if(process.env.CMS_VERIFY_STAGING!=='true')throw new Error('Set CMS_VERIFY_STAGING=true; this test creates retained staging content');
+const client=new SupaCMS(process.env.CMS_URL,process.env.CMS_TOKEN),suffix=randomUUID().slice(0,8),model='verify-'+suffix,entry='content-'+suffix;
+const write=(path:string,body:unknown)=>client.raw('post',path,{body,idempotencyKey:randomUUID()});
+await write('/v1/models',{id:model,schema:{type:'object',properties:{title:{type:'string'}},required:['title']}});
+await write('/v1/entries',{id:entry,model,data:{title:'Initial'}});
+const results=await Promise.allSettled(Array.from({length:8},(_,i)=>client.raw('put','/v1/entries/{id}',{path:{id:entry},body:{expected_revision:1,data:{title:'Concurrent '+i}},idempotencyKey:randomUUID()})));
+assert.equal(results.filter(r=>r.status==='fulfilled').length,1,'Exactly one concurrent revision must win');
+for(const result of results)if(result.status==='rejected')assert.equal(result.reason.status,409);
+assert.equal((await client.raw('get','/v1/entries/{id}',{path:{id:entry}})).revision,2);
+await write(`/v1/entries/${entry}/publish`,{revision:2,expected_published_revision:null});
+const timings=await Promise.all(Array.from({length:20},async()=>{const start=performance.now();const result=await client.raw('get','/v1/content/{id}',{path:{id:entry},token:null});assert.equal(result.revision,2);return performance.now()-start;}));
+timings.sort((a,b)=>a-b);console.log(JSON.stringify({verified:'hosted contention and published reads',requests:20,p95_ms:Math.round(timings[18]),retained_entry:entry}));
