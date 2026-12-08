@@ -16,8 +16,10 @@ test('portable composition recipe: drafts, keyed sections, references, route mov
     const writer = await issueToken(db, 'recipe-writer', ['content:read', 'content:write'], ['page']);
     const app = createApp(db, { rateLimit: 0 });
     async function call(path: string, body?: any, token: string | null = admin, status = 200) {
+      const patch = path.endsWith('/patch');
+      if (patch) path = path.slice(0, -'/patch'.length);
       const response = await app.request(path, {
-        method: body === undefined ? 'GET' : 'POST',
+        method: body === undefined ? 'GET' : patch ? 'PATCH' : 'POST',
         headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -72,7 +74,7 @@ test('portable composition recipe: drafts, keyed sections, references, route mov
     const old = await call('/v1/content/resolve', { path: '/about' }, null);
     assert.equal(old.redirect, true);
     assert.equal(old.path, '/company');
-    assert.equal((await call('/v1/content/query', fixture.latestQuery, null)).items[0].entry_id, 'recipe-story');
+    assert.equal((await call('/v1/content/query', fixture.latestQuery, null)).items[0].id, 'recipe-story');
     await call('/v1/entries/recipe-about/patch', { expected_revision: 2, operations: [{ op: 'set', path: '/route', value: '/team' }] });
     await call('/v1/entries/recipe-about/publish', { revision: 3, expected_published_revision: 2 });
     assert.equal((await call('/v1/preview/query', fixture.navigationQuery, preview)).links['recipe-nav']['/items/1/link'].href, '/company');

@@ -1,105 +1,271 @@
+import type { Context } from 'hono';
 import type { RouteKit } from '../router.js';
+import { DELIVERY, deliveryCaller } from '../router.js';
+import type { Sql } from '../db.js';
+import type { Principal } from '../auth.js';
 import { approvalRequired, permitModels } from '../access.js';
-import { audit, one, revision, save } from '../content.js';
+import { audit, managementEntry, one, save } from '../content.js';
 import { ApiError } from '../errors.js';
 import { applyPatch } from '../patch.js';
-import { canReadEntry, permitField, permitPatch } from '../policies.js';
+import { canReadEntry, permitField, permitPatch, readable } from '../policies.js';
+import {
+  assertDeliveryLevel,
+  deliveryContext,
+  readEntriesBatch,
+  readEntry,
+  routeRedactor,
+} from '../query.js';
+import { toEntry } from '../shapes.js';
 import { validateLinks, validatePublicationLinks } from '../structure.js';
-import { json, localeCode, number, paginate, parseCursor, patchSchema, text } from '../utils.js';
+import {
+  decodeTimeCursor,
+  generateId,
+  json,
+  localeCode,
+  number,
+  paginate,
+  parseCursor,
+  patchSchema,
+  queryEnum,
+  text,
+  timePage,
+} from '../utils.js';
 import { fields, id, integer, object } from '../validation.js';
-import { propose } from '../workflows.js';
+import { diff, propose } from '../workflows.js';
+
+const STATUSES = ['draft', 'published', 'draft_changes', 'archived'] as const;
+const limitParam = {
+  name: 'limit',
+  in: 'query',
+  schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+};
+
+const ownerFilter = (actor?: Principal) =>
+  actor?.policy?.own_only && !actor.scopes.includes('admin') ? actor.id : null;
+
+export async function assertSingletonVacant(tx: Sql, model: string, except?: string) {
+  const singleton = await tx.query(
+    "SELECT id FROM cms.models WHERE id=$1 AND kind='singleton' FOR UPDATE",
+    [model],
+  );
+  if (!singleton.rows.length) {
+    return;
+  }
+  const existing = (
+    await tx.query(
+      `SELECT id FROM cms.entries
+       WHERE model_id=$1 AND archived_at IS NULL AND id IS DISTINCT FROM $2 LIMIT 1`,
+      [model, except ?? null],
+    )
+  ).rows[0];
+  if (existing) {
+    throw new ApiError(409, 'singleton_exists', 'This singleton model already has an entry', {
+      entry: existing.id,
+    });
+  }
+}
+
+async function lockedEntry(tx: Sql, c: Context) {
+  return one(tx, 'SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE', [id(c.req.param('id'))]);
+}
+
+function expectRevision(entry: Record<string, any>, expected: unknown) {
+  if (entry.draft_revision !== integer(expected, 'expected_revision')) {
+    throw new ApiError(409, 'revision_conflict', 'Draft changed; refetch before retrying', {
+      current_revision: entry.draft_revision,
+    });
+  }
+}
 
 export function registerEntries({ read, write, paths }: RouteKit) {
-  for (const [path, published] of [
-    ['/v1/entries', false],
-    ['/v1/content', true],
-  ] as const) {
-    read(
-      path,
-      published ? undefined : 'content:read',
-      published
-        ? 'List published entries with cursor pagination'
-        : 'List draft entries with cursor pagination',
-      async (tx, c, actor) => {
-        const { after, limit } = parseCursor(c);
-        const model = c.req.query('model') ? id(c.req.query('model')) : null;
-        if (!published && actor && model) {
-          permitModels(actor, [model]);
+  read(
+    '/v1/entries',
+    'content:read',
+    'List draft entries with filters and cursor pagination',
+    async (tx, c, actor) => {
+      const limit = integer(
+        c.req.query('limit') ? Number(c.req.query('limit')) : 25,
+        'limit',
+        1,
+        100,
+      );
+      const model = c.req.query('model') ? id(c.req.query('model')) : null;
+      if (actor && model) {
+        permitModels(actor, [model]);
+      }
+      const status = queryEnum(c.req.query('status'), STATUSES, 'status');
+      const locale = c.req.query('locale') ? localeCode(c.req.query('locale')) : null;
+      const translationKey = c.req.query('translation_key')
+        ? id(c.req.query('translation_key'))
+        : null;
+      const sort = queryEnum(c.req.query('sort'), ['id', 'updated_at'] as const, 'sort') ?? 'id';
+      const params: unknown[] = [
+        model,
+        actor?.models ?? null,
+        ownerFilter(actor),
+        locale,
+        translationKey,
+        status,
+      ];
+      const add = (value: unknown) => `$${params.push(value)}`;
+      const predicates = [
+        '($1::text IS NULL OR e.model_id=$1)',
+        '($2::text[] IS NULL OR e.model_id=ANY($2))',
+        '($3::text IS NULL OR e.owner_actor=$3)',
+        '($4::text IS NULL OR e.locale=$4)',
+        '($5::text IS NULL OR e.translation_key=$5)',
+        `CASE $6::text
+           WHEN 'archived' THEN e.archived_at IS NOT NULL
+           WHEN 'draft' THEN e.archived_at IS NULL AND e.published_revision IS NULL
+           WHEN 'published' THEN e.archived_at IS NULL AND e.published_revision=e.draft_revision
+           WHEN 'draft_changes' THEN e.archived_at IS NULL AND e.published_revision<>e.draft_revision
+           ELSE e.archived_at IS NULL
+         END`,
+      ];
+      let order: string;
+      if (sort === 'updated_at') {
+        const cursor = decodeTimeCursor(c.req.query('after'));
+        if (cursor) {
+          const at = add(cursor.at);
+          predicates.push(
+            `(e.updated_at < ${at}::timestamptz OR (e.updated_at = ${at}::timestamptz AND e.id > ${add(cursor.id)}))`,
+          );
         }
-        const pointer = published ? 'published_revision' : 'draft_revision';
-        const rows = (
-          await tx.query(
-            `SELECT r.entry_id,r.revision,r.model_id,r.model_version,r.data,r.created_at
-             FROM cms.entries e
-             JOIN cms.revisions r ON r.entry_id=e.id AND r.revision=e.${pointer}
-             WHERE e.id > $1
-               AND ($2::text IS NULL OR e.model_id=$2)
-               AND ($4::text[] IS NULL OR e.model_id=ANY($4))
-               AND e.archived_at IS NULL
-               AND ($5::text IS NULL OR e.owner_actor=$5)
-             ORDER BY e.id
-             LIMIT $3`,
-            [
-              after,
-              model,
-              limit + 1,
-              published ? null : (actor?.models ?? null),
-              published || !actor?.policy?.own_only || actor.scopes.includes('admin')
-                ? null
-                : actor.id,
-            ],
-          )
-        ).rows;
-        return paginate(rows, limit, 'entry_id');
-      },
-    );
-    paths[path].get.parameters.push(
-      {
-        name: 'limit',
-        in: 'query',
-        schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
-      },
-      { name: 'after', in: 'query', schema: text },
-      { name: 'model', in: 'query', schema: text },
-    );
-  }
+        order = 'e.updated_at DESC, e.id ASC';
+      } else {
+        const after = c.req.query('after') ? id(c.req.query('after')) : '';
+        predicates.push(`e.id > ${add(after)}`);
+        order = 'e.id';
+      }
+      const rows = (
+        await tx.query(
+          `SELECT e.*, e.updated_at::text AS cursor_at,
+                  r.entry_id, r.revision, r.model_id, r.model_version, r.data, r.actor,
+                  r.created_at AS revision_created_at, rt.path AS route_path
+           FROM cms.entries e
+           JOIN cms.revisions r ON r.entry_id=e.id AND r.revision=e.draft_revision
+           LEFT JOIN cms.revision_routes rt ON rt.entry_id=r.entry_id AND rt.revision=r.revision
+           WHERE ${predicates.join(' AND ')}
+           ORDER BY ${order}
+           LIMIT ${add(limit + 1)}`,
+          params,
+        )
+      ).rows;
+      const urlFor = await routeRedactor(tx, actor, rows as any);
+      const shaped = rows.map(row => {
+        const data = readable(actor, row.data);
+        return {
+          ...toEntry(
+            { ...row, data, created_at: row.revision_created_at },
+            row,
+            urlFor(row, data),
+            'management',
+          ),
+          cursor_at: row.cursor_at,
+        };
+      });
+      if (sort === 'updated_at') {
+        return timePage(shaped, limit, 'cursor_at');
+      }
+      const page = paginate(shaped, limit, 'id');
+      return { ...page, items: page.items.map(({ cursor_at: _c, ...item }) => item) };
+    },
+  );
+  paths['/v1/entries'].get.parameters.push(
+    limitParam,
+    { name: 'after', in: 'query', schema: text },
+    { name: 'model', in: 'query', schema: text },
+    { name: 'status', in: 'query', schema: { enum: STATUSES } },
+    { name: 'locale', in: 'query', schema: text },
+    { name: 'translation_key', in: 'query', schema: text },
+    { name: 'sort', in: 'query', schema: { enum: ['id', 'updated_at'], default: 'id' } },
+  );
+
+  read(
+    '/v1/content',
+    DELIVERY,
+    'List published entries visible to the caller with cursor pagination',
+    async (tx, c) => {
+      const { after, limit } = parseCursor(c);
+      const model = c.req.query('model') ? id(c.req.query('model')) : null;
+      const context = deliveryContext(deliveryCaller(c));
+      const actor = context.actor;
+      if (actor && model) {
+        permitModels(actor, [model]);
+      }
+      const ids = (
+        await tx.query(
+          `SELECT e.id
+           FROM cms.entries e
+           JOIN cms.models m ON m.id=e.model_id
+           WHERE e.id > $1
+             AND ($2::text IS NULL OR e.model_id=$2)
+             AND ($4::text[] IS NULL OR e.model_id=ANY($4))
+             AND ($5::text IS NULL OR e.owner_actor=$5)
+             AND m.delivery = ANY($6::text[])
+             AND e.archived_at IS NULL
+             AND e.published_revision IS NOT NULL
+           ORDER BY e.id
+           LIMIT $3`,
+          [
+            after,
+            model,
+            limit + 1,
+            actor?.models ?? null,
+            ownerFilter(actor),
+            context.delivery!.levels,
+          ],
+        )
+      ).rows.map(row => row.id as string);
+      const entries = await readEntriesBatch(tx, ids.slice(0, limit), context);
+      return {
+        items: ids
+          .slice(0, limit)
+          .map(name => entries.get(name))
+          .filter(Boolean),
+        next_cursor: ids.length > limit ? ids[limit - 1] : null,
+      };
+    },
+  );
+  paths['/v1/content'].get.parameters.push(
+    limitParam,
+    { name: 'after', in: 'query', schema: text },
+    { name: 'model', in: 'query', schema: text },
+  );
 
   write(
     'POST',
     '/v1/entries',
     'content:write',
-    'Create an unpublished entry',
+    'Create an unpublished entry; singleton IDs default to the model ID',
     { id: text, model: text, data: json },
     async (tx, b, actor) => {
-      id(b.id);
-      id(b.model);
-      await one(tx, 'SELECT id FROM cms.models WHERE id=$1', [b.model]);
+      const model = await one(tx, 'SELECT id, kind FROM cms.models WHERE id=$1', [id(b.model)]);
+      const name =
+        b.id === undefined
+          ? model.kind === 'singleton'
+            ? model.id
+            : generateId(model.id)
+          : id(b.id);
+      if (model.kind === 'singleton') {
+        await assertSingletonVacant(tx, model.id);
+      }
       await tx.query('INSERT INTO cms.entries(id,model_id,draft_revision) VALUES ($1,$2,1)', [
-        b.id,
-        b.model,
+        name,
+        model.id,
       ]);
-      const result = await save(
-        tx,
-        { id: b.id, model_id: b.model, draft_revision: 0 },
-        b.data,
-        actor.id,
-      );
-      await audit(tx, actor.id, 'entry.create', b.id, { revision: 1 });
-      return result;
+      await save(tx, { id: name, model_id: model.id, draft_revision: 0 }, b.data, actor.id);
+      await audit(tx, actor.id, 'entry.create', name, { revision: 1 });
+      return managementEntry(tx, name, 1, actor);
     },
+    ['model', 'data'],
   );
 
   read(
     '/v1/entries/:id',
     'content:read',
     'Read the latest draft with its publication pointer',
-    async (tx, c) => {
-      const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1', [id(c.req.param('id'))]);
-      return {
-        ...(await revision(tx, entry.id, entry.draft_revision)),
-        published_revision: entry.published_revision,
-      };
-    },
+    (tx, c, actor) => managementEntry(tx, id(c.req.param('id')), undefined, actor),
   );
 
   write(
@@ -109,17 +275,32 @@ export function registerEntries({ read, write, paths }: RouteKit) {
     'Replace draft data using optimistic concurrency',
     { expected_revision: number, data: json },
     async (tx, b, actor, c) => {
-      const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE', [
-        id(c.req.param('id')),
-      ]);
-      if (entry.draft_revision !== integer(b.expected_revision, 'expected_revision')) {
-        throw new ApiError(409, 'revision_conflict', 'Draft changed; refetch before retrying', {
-          current_revision: entry.draft_revision,
-        });
-      }
+      const entry = await lockedEntry(tx, c);
+      expectRevision(entry, b.expected_revision);
       const result = await save(tx, entry, b.data, actor.id);
       await audit(tx, actor.id, 'entry.update', entry.id, { revision: result.revision });
-      return result;
+      return managementEntry(tx, entry.id, result.revision, actor);
+    },
+  );
+
+  write(
+    'PATCH',
+    '/v1/entries/:id',
+    'content:write',
+    'Apply atomic field and stable-key block edits',
+    { expected_revision: number, operations: patchSchema },
+    async (tx, b, actor, c) => {
+      permitPatch(actor, b.operations);
+      const entry = await lockedEntry(tx, c);
+      expectRevision(entry, b.expected_revision);
+      const previous = await one(
+        tx,
+        'SELECT data FROM cms.revisions WHERE entry_id=$1 AND revision=$2',
+        [entry.id, entry.draft_revision],
+      );
+      const result = await save(tx, entry, applyPatch(previous.data, b.operations), actor.id);
+      await audit(tx, actor.id, 'entry.patch', entry.id, { revision: result.revision });
+      return managementEntry(tx, entry.id, result.revision, actor);
     },
   );
 
@@ -127,8 +308,48 @@ export function registerEntries({ read, write, paths }: RouteKit) {
     '/v1/entries/:id/revisions/:revision',
     'content:read',
     'Read an immutable content revision',
-    (tx, c) =>
-      revision(tx, id(c.req.param('id')), integer(Number(c.req.param('revision')), 'revision')),
+    (tx, c, actor) =>
+      managementEntry(
+        tx,
+        id(c.req.param('id')),
+        integer(Number(c.req.param('revision')), 'revision'),
+        actor,
+      ),
+  );
+
+  read(
+    '/v1/entries/:id/diff',
+    'content:read',
+    'Compare two revisions; defaults to published against the current draft',
+    async (tx, c, actor) => {
+      const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1', [id(c.req.param('id'))]);
+      const parse = (name: 'from' | 'to', fallback: number | null) => {
+        const raw = c.req.query(name);
+        return raw === undefined || raw === '' ? fallback : integer(Number(raw), name);
+      };
+      const from = parse('from', entry.published_revision ?? null);
+      const to = parse('to', entry.draft_revision)!;
+      const load = async (rev: number | null) =>
+        rev === null
+          ? {}
+          : (
+              await one(tx, 'SELECT data FROM cms.revisions WHERE entry_id=$1 AND revision=$2', [
+                entry.id,
+                rev,
+              ])
+            ).data;
+      return {
+        id: entry.id,
+        model: entry.model_id,
+        from,
+        to,
+        changes: diff(readable(actor, await load(from)), readable(actor, await load(to))),
+      };
+    },
+  );
+  paths['/v1/entries/{id}/diff'].get.parameters.push(
+    { name: 'from', in: 'query', schema: { type: 'integer', minimum: 1 } },
+    { name: 'to', in: 'query', schema: { type: 'integer', minimum: 1 } },
   );
 
   write(
@@ -138,19 +359,19 @@ export function registerEntries({ read, write, paths }: RouteKit) {
     'Restore historical data as a new draft, validating against the latest schema',
     { expected_revision: number, source_revision: number },
     async (tx, b, actor, c) => {
-      const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE', [
-        id(c.req.param('id')),
-      ]);
-      if (entry.draft_revision !== integer(b.expected_revision, 'expected_revision')) {
-        throw new ApiError(409, 'revision_conflict', 'Draft changed');
-      }
-      const source = await revision(tx, entry.id, integer(b.source_revision, 'source_revision'));
+      const entry = await lockedEntry(tx, c);
+      expectRevision(entry, b.expected_revision);
+      const source = await one(
+        tx,
+        'SELECT revision,data FROM cms.revisions WHERE entry_id=$1 AND revision=$2',
+        [entry.id, integer(b.source_revision, 'source_revision')],
+      );
       const result = await save(tx, entry, source.data, actor.id);
       await audit(tx, actor.id, 'entry.restore', entry.id, {
         source_revision: source.revision,
         revision: result.revision,
       });
-      return result;
+      return managementEntry(tx, entry.id, result.revision, actor);
     },
   );
 
@@ -164,9 +385,7 @@ export function registerEntries({ read, write, paths }: RouteKit) {
       expected_published_revision: { type: ['integer', 'null'], minimum: 1 },
     },
     async (tx, b, actor, c) => {
-      const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE', [
-        id(c.req.param('id')),
-      ]);
+      const entry = await lockedEntry(tx, c);
       if (b.expected_published_revision !== null) {
         integer(b.expected_published_revision, 'expected_published_revision');
       }
@@ -182,9 +401,13 @@ export function registerEntries({ read, write, paths }: RouteKit) {
           'Use an independently approved release to publish',
         );
       }
-      const result = await revision(tx, entry.id, integer(b.revision, 'revision'));
+      const target = await one(
+        tx,
+        'SELECT revision FROM cms.revisions WHERE entry_id=$1 AND revision=$2',
+        [entry.id, integer(b.revision, 'revision')],
+      );
       try {
-        await validatePublicationLinks(tx, new Map([[entry.id, result.revision]]));
+        await validatePublicationLinks(tx, new Map([[entry.id, target.revision]]));
       } catch (error) {
         if (
           error instanceof ApiError &&
@@ -197,45 +420,134 @@ export function registerEntries({ read, write, paths }: RouteKit) {
       }
       await tx.query('UPDATE cms.entries SET published_revision=$2 WHERE id=$1', [
         entry.id,
-        result.revision,
+        target.revision,
       ]);
-      await audit(tx, actor.id, 'entry.publish', entry.id, { revision: result.revision });
+      await audit(tx, actor.id, 'entry.publish', entry.id, { revision: target.revision });
+      return managementEntry(tx, entry.id, target.revision, actor);
+    },
+  );
+
+  write(
+    'POST',
+    '/v1/entries/:id/unpublish',
+    'content:publish',
+    'Remove an entry from delivery without changing its draft',
+    { expected_published_revision: number },
+    async (tx, b, actor, c) => {
+      const entry = await lockedEntry(tx, c);
+      const expected = integer(b.expected_published_revision, 'expected_published_revision');
+      if (entry.published_revision !== expected) {
+        throw new ApiError(409, 'publication_conflict', 'Published revision changed', {
+          current_revision: entry.published_revision,
+        });
+      }
+      if (await approvalRequired(tx)) {
+        throw new ApiError(
+          409,
+          'approval_required',
+          'Use an independently approved release to unpublish',
+        );
+      }
+      const dependent = (
+        await tx.query(
+          `SELECT r.entry_id, e.model_id, e.owner_actor FROM cms.revision_references r
+           JOIN cms.entries e ON e.id=r.entry_id AND e.published_revision=r.revision
+           WHERE r.target_id=$1 AND r.entry_id<>$1 AND e.archived_at IS NULL LIMIT 1`,
+          [entry.id],
+        )
+      ).rows[0];
+      if (dependent) {
+        throw new ApiError(
+          409,
+          'referenced_by_published',
+          'Published content still references this entry',
+          canReadEntry(tx, actor, dependent) ? { entry: dependent.entry_id } : undefined,
+        );
+      }
+      await tx.query('UPDATE cms.entries SET published_revision=NULL WHERE id=$1', [entry.id]);
+      await audit(tx, actor.id, 'entry.unpublish', entry.id, { revision: expected });
+      return managementEntry(tx, entry.id, undefined, actor);
+    },
+  );
+
+  read(
+    '/v1/content/:id',
+    DELIVERY,
+    'Delivery: one published entry, subject to its model delivery level',
+    async (tx, c) => {
+      const name = id(c.req.param('id'));
+      const context = deliveryContext(deliveryCaller(c));
+      const level = (
+        await tx.query(
+          `SELECT m.delivery FROM cms.entries e JOIN cms.models m ON m.id=e.model_id
+           WHERE e.id=$1 AND e.published_revision IS NOT NULL AND e.archived_at IS NULL`,
+          [name],
+        )
+      ).rows[0];
+      if (!level) {
+        throw new ApiError(404, 'not_found', 'Resource not found');
+      }
+      assertDeliveryLevel(context.delivery!, level.delivery);
+      const result = await readEntry(tx, name, context);
+      if (!result) {
+        throw new ApiError(404, 'not_found', 'Resource not found');
+      }
       return result;
     },
   );
 
-  read('/v1/content/:id', undefined, 'Public delivery: published content only', async (tx, c) => {
-    const entry = await one(
-      tx,
-      'SELECT * FROM cms.entries WHERE id=$1 AND published_revision IS NOT NULL AND archived_at IS NULL',
-      [id(c.req.param('id'))],
-    );
-    const result = await revision(tx, entry.id, entry.published_revision);
-    const { actor, ...publicResult } = result;
-    return publicResult;
-  });
-
-  write(
-    'POST',
-    '/v1/entries/:id/patch',
-    'content:write',
-    'Apply atomic field and stable-key block edits',
-    { expected_revision: number, operations: patchSchema },
-    async (tx, b, actor, c) => {
-      permitPatch(actor, b.operations);
-      const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE', [
-        id(c.req.param('id')),
+  read(
+    '/v1/singletons/:model',
+    'content:read',
+    'Read the current draft of a singleton model',
+    async (tx, c, actor) => {
+      const model = await one(tx, 'SELECT id, kind FROM cms.models WHERE id=$1', [
+        id(c.req.param('model')),
       ]);
-      if (entry.draft_revision !== integer(b.expected_revision, 'expected_revision')) {
-        throw new ApiError(409, 'revision_conflict', 'Draft changed');
+      if (actor) {
+        permitModels(actor, [model.id]);
       }
-      const previous = await one(
+      if (model.kind !== 'singleton') {
+        throw new ApiError(422, 'not_singleton', 'This model is a collection');
+      }
+      const entry = await one(
         tx,
-        'SELECT data FROM cms.revisions WHERE entry_id=$1 AND revision=$2',
-        [entry.id, entry.draft_revision],
+        'SELECT * FROM cms.entries WHERE model_id=$1 AND archived_at IS NULL ORDER BY created_at, id LIMIT 1',
+        [model.id],
       );
-      const result = await save(tx, entry, applyPatch(previous.data, b.operations), actor.id);
-      await audit(tx, actor.id, 'entry.patch', entry.id, { revision: result.revision });
+      if (!canReadEntry(tx, actor, entry)) {
+        throw new ApiError(404, 'not_found', 'Resource not found');
+      }
+      return managementEntry(tx, entry.id, undefined, actor);
+    },
+  );
+
+  read(
+    '/v1/content/singletons/:model',
+    DELIVERY,
+    'Delivery: the published entry of a singleton model',
+    async (tx, c) => {
+      const context = deliveryContext(deliveryCaller(c));
+      const model = await one(tx, 'SELECT id, kind, delivery FROM cms.models WHERE id=$1', [
+        id(c.req.param('model')),
+      ]);
+      if (context.actor) {
+        permitModels(context.actor, [model.id]);
+      }
+      if (model.kind !== 'singleton') {
+        throw new ApiError(422, 'not_singleton', 'This model is a collection');
+      }
+      assertDeliveryLevel(context.delivery!, model.delivery);
+      const entry = (
+        await tx.query(
+          'SELECT id FROM cms.entries WHERE model_id=$1 AND archived_at IS NULL AND published_revision IS NOT NULL ORDER BY created_at, id LIMIT 1',
+          [model.id],
+        )
+      ).rows[0];
+      const result = entry ? await readEntry(tx, entry.id, context) : null;
+      if (!result) {
+        throw new ApiError(404, 'not_found', 'Resource not found');
+      }
       return result;
     },
   );
@@ -275,7 +587,6 @@ export function registerEntries({ read, write, paths }: RouteKit) {
            AND expires_at > now()
            AND (
              entry_id = $1
-             OR manifest ? $1
              OR (
                release_id IS NOT NULL
                AND EXISTS (
@@ -364,6 +675,7 @@ export function registerEntries({ read, write, paths }: RouteKit) {
           [entry.id],
         );
         if (action === 'unarchive') {
+          await assertSingletonVacant(tx, entry.model_id, entry.id);
           const current = await one(
             tx,
             'SELECT r.data,v.schema FROM cms.revisions r JOIN cms.model_versions v ON v.model_id=r.model_id AND v.version=r.model_version WHERE r.entry_id=$1 AND r.revision=$2',
@@ -381,9 +693,8 @@ export function registerEntries({ read, write, paths }: RouteKit) {
     '/v1/entries/:id/history',
     'content:read',
     'Page immutable revision history',
-    async (tx, c) => {
+    async (tx, c, actor) => {
       const name = id(c.req.param('id'));
-      await one(tx, 'SELECT id FROM cms.entries WHERE id=$1', [name]);
       const rawBefore = c.req.query('before');
       const rawLimit = c.req.query('limit');
       const before = integer(
@@ -404,13 +715,28 @@ export function registerEntries({ read, write, paths }: RouteKit) {
         1,
         100,
       );
+      const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1', [name]);
       const rows = (
         await tx.query(
-          'SELECT entry_id,revision,model_id,model_version,data,actor,created_at FROM cms.revisions WHERE entry_id=$1 AND revision<$2 ORDER BY revision DESC LIMIT $3',
+          `SELECT r.entry_id,r.revision,r.model_id,r.model_version,r.data,r.actor,r.created_at,rt.path AS route_path
+           FROM cms.revisions r
+           LEFT JOIN cms.revision_routes rt ON rt.entry_id=r.entry_id AND rt.revision=r.revision
+           WHERE r.entry_id=$1 AND r.revision<$2 ORDER BY r.revision DESC LIMIT $3`,
           [name, before, limit + 1],
         )
       ).rows;
-      return paginate(rows, limit, 'revision');
+      const urlFor = await routeRedactor(tx, actor, rows as any);
+      const page = paginate(rows, limit, 'revision');
+      return {
+        items: page.items.map(row => {
+          const data = readable(actor, row.data);
+          return {
+            ...toEntry({ ...row, data }, entry, urlFor(row, data), 'management'),
+            revision_created_at: row.created_at,
+          };
+        }),
+        next_cursor: page.next_cursor,
+      };
     },
   );
 
@@ -424,7 +750,7 @@ export function registerEntries({ read, write, paths }: RouteKit) {
         actor?.policy?.own_only && !actor.scopes.includes('admin') ? actor.id : null;
       const rows = (
         await tx.query(
-          'SELECT id,model_id,archived_at,draft_revision FROM cms.entries WHERE archived_at IS NOT NULL AND id>$1 AND ($2::text[] IS NULL OR model_id=ANY($2)) AND ($3::text IS NULL OR owner_actor=$3) ORDER BY id LIMIT $4',
+          'SELECT id,model_id AS model,archived_at,draft_revision FROM cms.entries WHERE archived_at IS NOT NULL AND id>$1 AND ($2::text[] IS NULL OR model_id=ANY($2)) AND ($3::text IS NULL OR owner_actor=$3) ORDER BY id LIMIT $4',
           [after, actor?.models ?? null, ownerFilter, limit + 1],
         )
       ).rows;
@@ -474,7 +800,7 @@ export function registerEntries({ read, write, paths }: RouteKit) {
           continue;
         }
         if (canReadEntry(tx, actor, row)) {
-          outgoing.push({ path: row.path, target_id: row.target_id });
+          outgoing.push({ path: row.path, entry: row.target_id });
         }
       }
       const incoming = [];
@@ -485,7 +811,7 @@ export function registerEntries({ read, write, paths }: RouteKit) {
           continue;
         }
         if (canReadEntry(tx, actor, row)) {
-          incoming.push({ entry_id: row.entry_id, path: row.path });
+          incoming.push({ entry: row.entry_id, path: row.path });
         }
       }
       return { outgoing, incoming };
@@ -550,7 +876,8 @@ export function registerEntries({ read, write, paths }: RouteKit) {
           data: applyPatch(data, b.operations),
         };
       });
-      return propose(tx, id(b.id), operations, actor.id);
+      return propose(tx, b.id === undefined ? generateId('cs') : id(b.id), operations, actor.id);
     },
+    ['entries', 'operations'],
   );
 }

@@ -11,7 +11,7 @@ const artifacts = resolve(root, 'dist/release');
 const work = await mkdtemp(join(tmpdir(), 'supacms-clean-install-'));
 const environment = {...process.env};
 // A release smoke check must never inherit a hosted target or token.
-for (const name of Object.keys(environment)) if (/^(CMS_|SUPABASE_|DATABASE_URL$|DATABASE_POOL_MAX$|PGLITE_DIR$|WEBHOOK_|SHOWCASE_|DOGFOOD_|API_RATE_LIMIT_|SCHEDULER_)/.test(name)) delete environment[name];
+for (const name of Object.keys(environment)) if (/^(CMS_|SUPABASE_|SUPACMS_|DATABASE_URL$|DATABASE_POOL_MAX$|PGLITE_DIR$|WEBHOOK_|WORKER_SECRET$|SHOWCASE_|DOGFOOD_|API_RATE_LIMIT_|SCHEDULER_|CORS_)/.test(name)) delete environment[name];
 environment.npm_config_audit = 'false';
 environment.npm_config_fund = 'false';
 const run = (command, args, cwd) => new Promise((resolve, reject) => {
@@ -51,6 +51,9 @@ try {
  assert.equal((await app.request('/v1/content/home')).status,404);
  await cms.raw('post','/v1/entries/home/publish',{body:{revision:1,expected_published_revision:null},idempotencyKey:'publish'});
  assert.equal((await cms.raw('get','/v1/content/home',{token:null})).revision,1);
+ assert.equal((await app.request('/v1/internal/tick',{method:'POST',headers:{Authorization:'Bearer x'}})).status,503);
+ const worker=createApp(db,{rateLimit:0,realtime:false,workerSecret:'release-tick-secret'});
+ assert.deepEqual(await (await worker.request('/v1/internal/tick',{method:'POST',headers:{Authorization:'Bearer release-tick-secret'}})).json(),{schedules:0,expirations:0,webhooks:0});
  console.log('Clean archive migration, SDK writes, draft isolation, and public delivery passed');
 } finally {await db.close();}
 `);

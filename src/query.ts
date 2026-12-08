@@ -1,6 +1,6 @@
 import { hash } from './pure.js';
 import type { Sql } from './db.js';
-import type { Principal } from './auth.js';
+import type { DeliveryCaller, Principal } from './auth.js';
 import { ApiError } from './errors.js';
 import { collectLinks } from './structure.js';
 import { object, fields, id, integer } from './validation.js';
@@ -8,18 +8,68 @@ import { pointer, valueAt } from './patch.js';
 import { readable, permitField, canReadEntry } from './policies.js';
 import { routePath } from './links.js';
 import type { PreviewPerspective } from './preview.js';
+import { toEntry, type DeliveryLevel, type EntryView } from './shapes.js';
 
+export type DeliveryAccess = {
+  caller: DeliveryCaller;
+  levels: DeliveryLevel[];
+};
+
+// With `delivery` set, an attached management `actor` still reads published revisions only.
 export type ReadContext = {
   actor?: Principal;
-  manifest?: Record<string, number>;
   perspective?: PreviewPerspective;
+  delivery?: DeliveryAccess;
 };
+
+export function deliveryAccess(caller: DeliveryCaller): DeliveryAccess {
+  return {
+    caller,
+    levels:
+      caller.kind === 'management'
+        ? ['public', 'authenticated', 'private']
+        : caller.kind === 'authenticated'
+          ? ['public', 'authenticated']
+          : ['public'],
+  };
+}
+
+export function deliveryContext(caller: DeliveryCaller): ReadContext {
+  return {
+    delivery: deliveryAccess(caller),
+    ...(caller.kind === 'management' ? { actor: caller.principal } : {}),
+  };
+}
+
+function normalize(context: ReadContext): ReadContext {
+  if (context.delivery || context.perspective || context.actor) {
+    return context;
+  }
+  return { delivery: deliveryAccess({ kind: 'anonymous' }) };
+}
+
+const readsDrafts = (context: ReadContext) =>
+  !context.delivery && !context.perspective && Boolean(context.actor);
+
+const entryView = (context: ReadContext): EntryView =>
+  context.delivery ? 'delivery' : context.perspective ? 'preview' : 'management';
+
+export function assertDeliveryLevel(access: DeliveryAccess, level: DeliveryLevel) {
+  if (access.levels.includes(level)) {
+    return;
+  }
+  if (access.caller.kind === 'anonymous') {
+    throw new ApiError(401, 'unauthorized', 'Sign in to read this content');
+  }
+  throw new ApiError(403, 'forbidden', 'This content is not delivered to this caller');
+}
 
 export async function resolveVisibleRevisions(
   tx: Sql,
   entryIds: string[],
-  context: ReadContext,
+  rawContext: ReadContext,
 ): Promise<Map<string, number>> {
+  const context = normalize(rawContext);
   const result = new Map<string, number>();
   if (entryIds.length === 0) {
     return result;
@@ -94,27 +144,17 @@ export async function resolveVisibleRevisions(
     return result;
   }
 
-  if (context.manifest) {
-    for (const entryId of entryIds) {
-      if (Object.hasOwn(context.manifest, entryId)) {
-        const rev = context.manifest[entryId];
-        if (rev !== null && rev !== undefined) {
-          result.set(entryId, Number(rev));
-        }
-      }
-    }
-    return result;
-  }
-
-  const column = context.actor ? 'draft_revision' : 'published_revision';
+  const column = readsDrafts(context) ? 'draft_revision' : 'published_revision';
   const rows = (
     await tx.query(
-      `SELECT id AS entry_id, ${column} AS revision
-       FROM cms.entries
-       WHERE id = ANY($1::text[])
-         AND archived_at IS NULL
-         AND ${column} IS NOT NULL`,
-      [entryIds],
+      `SELECT e.id AS entry_id, e.${column} AS revision
+       FROM cms.entries e
+       JOIN cms.models m ON m.id = e.model_id
+       WHERE e.id = ANY($1::text[])
+         AND e.archived_at IS NULL
+         AND e.${column} IS NOT NULL
+         AND ($2::text[] IS NULL OR m.delivery = ANY($2::text[]))`,
+      [entryIds, context.delivery?.levels ?? null],
     )
   ).rows;
   for (const row of rows) {
@@ -231,23 +271,83 @@ export async function readEntry(
   return (await readEntriesBatch(tx, [name], context)).get(name) ?? null;
 }
 
+export async function routeRedactor(
+  tx: Sql,
+  actor: Principal | undefined,
+  rows: Array<{ model_id: string; model_version: number; route_path?: string | null }>,
+): Promise<(row: Row, visibleData: Row) => string | null> {
+  const needsRouteRedaction = Boolean(
+    actor?.policy?.read_fields && !actor.scopes.includes('admin'),
+  );
+  if (!needsRouteRedaction) {
+    return row => row.route_path ?? null;
+  }
+  const modelIds: string[] = [];
+  const modelVersions: number[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = `${row.model_id}@${row.model_version}`;
+    if (row.route_path && !seen.has(key)) {
+      seen.add(key);
+      modelIds.push(row.model_id);
+      modelVersions.push(row.model_version);
+    }
+  }
+  const schemas = new Map<string, Row>();
+  if (modelIds.length > 0) {
+    const modelRows = (
+      await tx.query(
+        `SELECT mv.model_id, mv.version, mv.schema
+         FROM cms.model_versions mv
+         JOIN unnest($1::text[], $2::integer[]) AS m(model_id, version)
+           ON mv.model_id = m.model_id AND mv.version = m.version`,
+        [modelIds, modelVersions],
+      )
+    ).rows;
+    for (const modelRow of modelRows) {
+      schemas.set(`${modelRow.model_id}@${modelRow.version}`, modelRow.schema);
+    }
+  }
+  return (row, visibleData) => {
+    if (!row.route_path) {
+      return null;
+    }
+    const schema = schemas.get(`${row.model_id}@${row.model_version}`);
+    return schema && collectLinks(schema, visibleData).some(link => link.route)
+      ? row.route_path
+      : null;
+  };
+}
+
+type Row = Record<string, any>;
+
 export async function readEntriesBatch(
   tx: Sql,
   names: string[],
-  context: ReadContext,
+  rawContext: ReadContext,
 ): Promise<Map<string, Record<string, any>>> {
+  const context = normalize(rawContext);
   const results = new Map<string, Record<string, any>>();
   if (names.length === 0) {
     return results;
   }
 
   const entryRows = (
-    await tx.query('SELECT * FROM cms.entries WHERE id = ANY($1::text[])', [names])
+    await tx.query(
+      `SELECT e.*, m.delivery
+       FROM cms.entries e
+       JOIN cms.models m ON m.id = e.model_id
+       WHERE e.id = ANY($1::text[])`,
+      [names],
+    )
   ).rows;
 
   const readableEntries: Record<string, any>[] = [];
   for (const entry of entryRows) {
-    if (await canReadEntry(tx, context.actor, entry)) {
+    if (context.delivery && !context.delivery.levels.includes(entry.delivery)) {
+      continue;
+    }
+    if (canReadEntry(tx, context.actor, entry)) {
       readableEntries.push(entry);
     }
   }
@@ -266,6 +366,7 @@ export async function readEntriesBatch(
     }
   }
 
+  const drafts = readsDrafts(context);
   const visible: Array<{ entry: Record<string, any>; rev: number }> = [];
   for (const entry of readableEntries) {
     let rev: number | null | undefined;
@@ -284,14 +385,8 @@ export async function readEntriesBatch(
       } else {
         rev = perspectiveRevisions?.get(entry.id);
       }
-    } else if (context.manifest) {
-      rev = Object.hasOwn(context.manifest, entry.id) ? context.manifest[entry.id] : null;
     } else {
-      rev = entry.archived_at
-        ? null
-        : context.actor
-          ? entry.draft_revision
-          : entry.published_revision;
+      rev = entry.archived_at ? null : drafts ? entry.draft_revision : entry.published_revision;
     }
     if (!rev) {
       continue;
@@ -303,18 +398,15 @@ export async function readEntriesBatch(
     return results;
   }
 
-  const visibleIds = visible.map(item => item.entry.id as string);
-  const visibleRevs = visible.map(item => item.rev);
-
   const fetchedRows = (
     await tx.query(
-      `SELECT r.entry_id, r.revision, r.model_id, r.model_version, r.data, r.created_at, rt.path AS route_path
+      `SELECT r.entry_id, r.revision, r.model_id, r.model_version, r.data, r.actor, r.created_at, rt.path AS route_path
        FROM cms.revisions r
        JOIN unnest($1::text[], $2::integer[]) AS v(entry_id, revision)
          ON r.entry_id = v.entry_id AND r.revision = v.revision
        LEFT JOIN cms.revision_routes rt
          ON rt.entry_id = r.entry_id AND rt.revision = r.revision`,
-      [visibleIds, visibleRevs],
+      [visible.map(item => item.entry.id as string), visible.map(item => item.rev)],
     )
   ).rows;
 
@@ -322,71 +414,19 @@ export async function readEntriesBatch(
   for (const fetched of fetchedRows) {
     rowByEntryId.set(fetched.entry_id, fetched);
   }
-
-  const needsRouteRedaction = Boolean(
-    context.actor?.policy?.read_fields && !context.actor.scopes.includes('admin'),
-  );
-
-  const schemaByModelVersion = new Map<string, Record<string, any>>();
-  if (needsRouteRedaction) {
-    const modelIds: string[] = [];
-    const modelVersions: number[] = [];
-    const seenModels = new Set<string>();
-
-    for (const { entry } of visible) {
-      const fetched = rowByEntryId.get(entry.id);
-      if (!fetched?.route_path) {
-        continue;
-      }
-      const key = `${fetched.model_id}@${fetched.model_version}`;
-      if (!seenModels.has(key)) {
-        seenModels.add(key);
-        modelIds.push(fetched.model_id);
-        modelVersions.push(fetched.model_version);
-      }
-    }
-
-    if (modelIds.length > 0) {
-      const modelRows = (
-        await tx.query(
-          `SELECT mv.model_id, mv.version, mv.schema
-           FROM cms.model_versions mv
-           JOIN unnest($1::text[], $2::integer[]) AS m(model_id, version)
-             ON mv.model_id = m.model_id AND mv.version = m.version`,
-          [modelIds, modelVersions],
-        )
-      ).rows;
-      for (const modelRow of modelRows) {
-        schemaByModelVersion.set(`${modelRow.model_id}@${modelRow.version}`, modelRow.schema);
-      }
-    }
-  }
+  const urlFor = await routeRedactor(tx, context.actor, fetchedRows as any);
+  const view = entryView(context);
 
   for (const { entry } of visible) {
     const fetched = rowByEntryId.get(entry.id);
     if (!fetched) {
       continue;
     }
-
-    const { route_path, ...row } = fetched;
-    const visibleData = readable(context.actor, row.data);
-    let url: string | null = route_path ?? null;
-
-    if (url && needsRouteRedaction) {
-      const schema = schemaByModelVersion.get(`${row.model_id}@${row.model_version}`);
-      if (!schema || !collectLinks(schema, visibleData).some(link => link.route)) {
-        url = null;
-      }
-    }
-
-    results.set(entry.id, {
-      ...row,
-      data: visibleData,
-      url,
-      locale: entry.locale,
-      translation_key: entry.translation_key,
-      source: { entry: row.entry_id, revision: row.revision, field_base: '/data' },
-    });
+    const visibleData = readable(context.actor, fetched.data);
+    results.set(
+      entry.id,
+      toEntry({ ...fetched, data: visibleData }, entry, urlFor(fetched, visibleData), view),
+    );
   }
 
   return results;
@@ -401,7 +441,7 @@ export async function expandEntries(
 ) {
   const included: Record<string, any> = {};
   const links: Record<string, any> = {};
-  const visited = new Set(rows.map(r => r.entry_id));
+  const visited = new Set(rows.map(r => r.id));
   const targetCache = new Map<string, Record<string, any> | null>();
   let examined = 0;
 
@@ -414,10 +454,10 @@ export async function expandEntries(
     const seenPairs = new Set<string>();
 
     for (const row of frontier) {
-      const pairKey = `${row.entry_id}:${row.revision}`;
+      const pairKey = `${row.id}:${row.revision}`;
       if (!seenPairs.has(pairKey)) {
         seenPairs.add(pairKey);
-        frontierIds.push(row.entry_id);
+        frontierIds.push(row.id);
         frontierRevs.push(row.revision);
       }
     }
@@ -451,7 +491,7 @@ export async function expandEntries(
     const missingTargetSet = new Set<string>();
 
     for (const row of frontier) {
-      const refs = refsByPair.get(`${row.entry_id}:${row.revision}`) ?? [];
+      const refs = refsByPair.get(`${row.id}:${row.revision}`) ?? [];
       for (const ref of refs) {
         if (include && !include.some(p => ref.path === p || ref.path.startsWith(`${p}/`))) {
           continue;
@@ -485,7 +525,7 @@ export async function expandEntries(
     for (const { row, ref } of activeRefs) {
       const target = targetCache.get(ref.target_id) ?? null;
       if (ref.kind === 'link') {
-        (links[row.entry_id] ??= {})[ref.path] = {
+        (links[row.id] ??= {})[ref.path] = {
           entry: ref.target_id,
           href: target?.url
             ? target.url + (ref.fragment ? `#${encodeURIComponent(ref.fragment)}` : '')
@@ -493,9 +533,9 @@ export async function expandEntries(
           status: target?.url ? 'resolved' : 'unavailable',
         };
       }
-      if (target && level < depth && !visited.has(target.entry_id)) {
-        visited.add(target.entry_id);
-        included[target.entry_id] = target;
+      if (target && level < depth && !visited.has(target.id)) {
+        visited.add(target.id);
+        included[target.id] = target;
         nextFrontier.push(target);
       }
     }
@@ -507,7 +547,8 @@ export async function expandEntries(
   return { included, links };
 }
 
-export async function queryContent(tx: Sql, input: unknown, context: ReadContext = {}) {
+export async function queryContent(tx: Sql, input: unknown, rawContext: ReadContext = {}) {
+  const context = normalize(rawContext);
   const q = object(input);
   fields(q, [
     'model',
@@ -527,6 +568,13 @@ export async function queryContent(tx: Sql, input: unknown, context: ReadContext
   if (context.actor?.models && !context.actor.models.includes(q.model)) {
     throw new ApiError(403, 'model_forbidden', 'Model is outside this identity grant');
   }
+  if (context.delivery) {
+    const model = (await tx.query('SELECT delivery FROM cms.models WHERE id=$1', [q.model]))
+      .rows[0];
+    if (model) {
+      assertDeliveryLevel(context.delivery, model.delivery);
+    }
+  }
 
   const limit = integer(q.limit ?? 25, 'limit', 1, 100);
   const depth = integer(q.expand ?? 0, 'expand', 0, 3);
@@ -543,8 +591,7 @@ export async function queryContent(tx: Sql, input: unknown, context: ReadContext
   };
 
   const predicates = [`e.model_id=${add(q.model)}`, compileFilter(q.where, params, context.actor)];
-  const filtersArchived =
-    !context.manifest && (!context.perspective || context.perspective.kind === 'live');
+  const filtersArchived = !context.perspective || context.perspective.kind === 'live';
   if (filtersArchived) {
     predicates.push('e.archived_at IS NULL');
   }
@@ -632,17 +679,11 @@ export async function queryContent(tx: Sql, input: unknown, context: ReadContext
       preferredFrom = `FROM cms.entries preferred LEFT JOIN cms.release_entries preferred_rel ON preferred_rel.release_id=${releaseParam} AND preferred_rel.entry_id=preferred.id LEFT JOIN cms.publication_history preferred_ph ON preferred_ph.entry_id=preferred.id AND preferred_ph.valid_from<=${versionParam} AND (preferred_ph.valid_to IS NULL OR preferred_ph.valid_to>${versionParam})`;
       preferredWhere = 'COALESCE(preferred_rel.revision, preferred_ph.revision) IS NOT NULL';
     }
-  } else if (context.manifest) {
-    const manifestParam = add(JSON.stringify(context.manifest));
-    const pointerSQL = `(${manifestParam}::jsonb ->> e.id)::integer`;
-    from = `FROM cms.entries e JOIN cms.revisions r ON r.entry_id=e.id AND r.revision=${pointerSQL}`;
-    preferredFrom = 'FROM cms.entries preferred';
-    preferredWhere = `(${manifestParam}::jsonb ->> preferred.id)::integer IS NOT NULL`;
   } else {
-    const pointerSQL = context.actor ? 'e.draft_revision' : 'e.published_revision';
-    from = `FROM cms.entries e JOIN cms.revisions r ON r.entry_id=e.id AND r.revision=${pointerSQL}`;
+    const column = readsDrafts(context) ? 'draft_revision' : 'published_revision';
+    from = `FROM cms.entries e JOIN cms.revisions r ON r.entry_id=e.id AND r.revision=e.${column}`;
     preferredFrom = 'FROM cms.entries preferred';
-    preferredWhere = `preferred.archived_at IS NULL AND ${context.actor ? 'preferred.draft_revision' : 'preferred.published_revision'} IS NOT NULL`;
+    preferredWhere = `preferred.archived_at IS NULL AND preferred.${column} IS NOT NULL`;
   }
 
   if (localeList && localeList.length > 1) {
@@ -683,7 +724,8 @@ export async function queryContent(tx: Sql, input: unknown, context: ReadContext
       ...q,
       after: undefined,
       actor: context.actor?.id ?? null,
-      perspective: context.perspective ?? context.manifest ?? null,
+      perspective: context.perspective ?? null,
+      delivery: context.delivery?.levels ?? null,
     }),
   );
 
@@ -734,7 +776,12 @@ export async function queryContent(tx: Sql, input: unknown, context: ReadContext
   const orderBy = sort.map(s => `${s.column} ${s.direction.toUpperCase()} NULLS LAST`).join(',');
   const rows = (
     await tx.query(
-      `SELECT r.entry_id,r.revision,r.model_id,r.model_version,r.data,r.created_at,e.locale,e.translation_key ${from} WHERE ${base}${after} ORDER BY ${orderBy} LIMIT $${pageParams.length}`,
+      `SELECT r.entry_id,r.revision,r.model_id,r.model_version,r.data,r.actor,r.created_at,
+        e.draft_revision,e.published_revision,e.archived_at,e.locale,e.translation_key,
+        e.created_at AS entry_created_at,e.updated_at AS entry_updated_at,e.published_at AS entry_published_at,
+        rt.path AS route_path
+       ${from} LEFT JOIN cms.revision_routes rt ON rt.entry_id=r.entry_id AND rt.revision=r.revision
+       WHERE ${base}${after} ORDER BY ${orderBy} LIMIT $${pageParams.length}`,
       pageParams,
     )
   ).rows;
@@ -753,11 +800,25 @@ export async function queryContent(tx: Sql, input: unknown, context: ReadContext
         ).toString('base64url')
       : null;
 
-  const items = page.map(r => ({
-    ...r,
-    data: selectedData(r.data, q.select, context.actor),
-    source: { entry: r.entry_id, revision: r.revision, field_base: '/data' },
-  }));
+  const urlFor = await routeRedactor(tx, context.actor, page as any);
+  const view = entryView(context);
+  const items = page.map(r =>
+    toEntry(
+      { ...r, data: selectedData(r.data, q.select, context.actor) },
+      {
+        draft_revision: r.draft_revision,
+        published_revision: r.published_revision,
+        archived_at: r.archived_at,
+        locale: r.locale,
+        translation_key: r.translation_key,
+        created_at: r.entry_created_at,
+        updated_at: r.entry_updated_at,
+        published_at: r.entry_published_at,
+      },
+      urlFor(r, readable(context.actor, r.data)),
+      view,
+    ),
+  );
 
   return {
     items,
@@ -767,7 +828,8 @@ export async function queryContent(tx: Sql, input: unknown, context: ReadContext
   };
 }
 
-export async function resolveRoute(tx: Sql, path: unknown, context: ReadContext) {
+export async function resolveRoute(tx: Sql, path: unknown, rawContext: ReadContext) {
+  const context = normalize(rawContext);
   const normalized = routePath(path);
   const candidates = (
     await tx.query('SELECT entry_id,revision FROM cms.revision_routes WHERE path=$1', [normalized])
@@ -787,7 +849,7 @@ export async function resolveRoute(tx: Sql, path: unknown, context: ReadContext)
     }
   }
 
-  if (!context.manifest && !context.perspective) {
+  if (!context.perspective) {
     const redirect = (
       await tx.query('SELECT target_id FROM cms.redirects WHERE path=$1', [normalized])
     ).rows[0];

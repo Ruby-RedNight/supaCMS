@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0
+
+- **Licensing:** MIT (`Copyright (c) 2026 RedNight LLC`) across the root, `@supacms/client` and `@supacms/mcp`.
+- **Content API:**
+  - per-model delivery policies (`public`, `authenticated` via Supabase Auth JWTs, `private`);
+  - singleton models;
+  - idiomatic `PATCH`/`DELETE` routes and Studio listing APIs;
+  - a stateless Streamable HTTP `/mcp` endpoint.
+- **Runs inside Supabase:**
+  - a Supabase Edge Function entrypoint;
+  - a Vault-backed `pg_cron` tick (`POST /v1/internal/tick`);
+  - optional Realtime delivery-version broadcasts;
+  - idempotent `npm run supabase:init`.
+- **Zero-config local Supabase development:**
+  - `npm run dev:supabase` starts the Node API, scheduler and webhooks against a running `supabase start` stack.
+  - `npm run supabase:init -- --local` (with `--workdir <dir>`) prepares the stack for `supabase functions serve`. The function then derives a `supacms_runtime` connection from the CLI-injected `SUPABASE_DB_URL`.
+  - Neither needs keys or `.env` files.
+  - These defaults apply only under the CLI gateway (`SUPABASE_URL=http://kong:8000`); hosted projects still require `DATABASE_URL`.
+- **Auth:**
+  - Under `supabase functions serve`, signature-verified JWTs from local Supabase Auth (`http://127.0.0.1|localhost|kong:<port>/auth/v1`) are accepted.
+  - The new optional `SUPACMS_AUTH_ISSUER` pins one exact issuer.
+  - Hosted issuers must still equal `SUPABASE_URL/auth/v1`.
+
 ## 0.1.0 — unreleased developer preview
 
 Initial single-project, self-hosted content API: immutable revisions, schema contracts, atomic changesets and releases, independent approvals, publication scheduling and expiration, queries, references, routes, localization, Supabase Auth mapping and Storage, signed webhooks, SDK and MCP integration.

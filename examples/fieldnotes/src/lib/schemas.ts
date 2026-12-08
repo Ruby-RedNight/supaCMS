@@ -19,6 +19,7 @@ export const storySchema = z.object({
 export const authorSchema = z.object({name:z.string(),bio:z.string(),route:z.string().optional()});
 export const guideSchema = z.object({title:z.string(),summary:z.string(),chapter:z.string(),topic:z.string(),order:z.number().int(),body:richText});
 export const sourceSchema = z.object({
-  entry:z.string(),revision:z.number().int(),model:z.string(),modelVersion:z.number().int(),createdAt:z.string(),
+  entry:z.string(),revision:z.number().int(),model:z.string(),modelVersion:z.number().int(),
+  createdAt:z.string(),updatedAt:z.string(),publishedAt:z.string().nullable(),
   path:z.string().optional(),redirect:z.boolean().optional(),
 });

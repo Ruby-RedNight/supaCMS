@@ -18,7 +18,7 @@ const schemas:any={
  'fn-guide':{type:'object',properties:{title:str,summary:str,chapter:str,topic:str,order:{type:'integer'},body:{'x-cms-richtext':true}},required:['title','summary','chapter','topic','body','order']},
  'fn-experiment':{type:'object',properties:{title:str,note:str,route:{...str,'x-cms-path':true}},required:['title']}
 };
-const current=(await cms.raw('get','/v1/models')).items;for(const name of models)if(!current.some((m:any)=>m.model_id===name))await write('/v1/models',{id:name,schema:schemas[name]});
+const current=(await cms.raw('get','/v1/models')).items;for(const name of models)if(!current.some((m:any)=>m.id===name))await write('/v1/models',{id:name,schema:schemas[name]});
 const editor=new SupaCMS('http://127.0.0.1:4310',credentials.editor), reviewer=new SupaCMS('http://127.0.0.1:4310',credentials.reviewer);
 const block=(text:string,i=0)=>({_type:'block',_key:'b'+i,style:'normal',children:[{_type:'span',_key:'s'+i,text,marks:[]}],markDefs:[]});
 const records:any[]=[{id:'fn-mara',model:'fn-author',data:{name:'Mara Ellis',bio:'Editor at Fieldnotes. Writing about the systems behind good creative work.',route:'/authors/mara'}}];

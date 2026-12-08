@@ -114,7 +114,7 @@ try {
  // Native schemas reject valid CMS data with a shape this renderer cannot accept.
  await write('/v1/entries/fn-story',{expected_revision:3,data:{...story,category:'Unsupported category'}},'put');
  await page('/journal/test-story',live.cookie,503);await page('/journal/test-story');
- await write('/v1/preview-sessions/'+live.id+'/revoke',{});
+ await write('/v1/preview-sessions/'+live.id,{},'delete');
  await page('/journal/test-story',live.cookie,401);await page('/',live.cookie,401);
  const exit=await fetch(origin+'/api/preview/exit',{method:'POST',headers:{origin,cookie:frozen.cookie},redirect:'manual'});
  assert.equal(exit.status,303);assert.match(exit.headers.get('set-cookie')!,/Max-Age=0/);

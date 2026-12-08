@@ -31,7 +31,7 @@ test('one loader reads public or preview content, routes and references without 
   const session = await start('root');
   assert.equal((await session.content.get('root')).data.title, 'Draft');
   await assert.rejects(cms.content().get('root'), (e: any) => e.status === 404);
-  assert.equal((await session.content.resolve('/draft-only')).entry.entry_id, 'root');
+  assert.equal((await session.content.resolve('/draft-only')).entry.id, 'root');
   const results = await session.content.query({ model: 'page', expand: 1, where: { path: '/title', op: 'eq', value: 'Draft' } });
   assert.equal(results.included.related.data.title, 'Published related');
   assert.equal((await session.content.context()).path, '/draft-only');
@@ -99,7 +99,7 @@ test('preview cookie adapter exchanges once, redirects to the draft route, exits
 test('revoked and expired previews terminate all read paths with actionable errors', async () => {
   for (const reason of ['revoked', 'expired']) {
     const session = await start('root');
-    if (reason === 'revoked') await write(`/v1/preview-sessions/${session.id}/revoke`, {});
+    if (reason === 'revoked') await write(`/v1/preview-sessions/${session.id}`, {}, 'delete');
     else await db.query("UPDATE cms.preview_sessions SET expires_at=now()-interval '1 second' WHERE id=$1", [session.id]);
     for (const read of [() => session.content.get('root'), () => session.content.context(), () => session.content.query({ model: 'page' }), () => session.content.resolve('/new-route'), () => session.content.asset('missing'), () => version(session.token)]) {
       await assert.rejects(read(), (e: any) => e.code === `preview_${reason}`);

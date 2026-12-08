@@ -21,7 +21,7 @@ export function supaLoader(options: AstroLoaderOptions): Loader {
     const entries = await all(options);
     // Complete fetching and validation before replacing a previously valid collection.
     const staged = await Promise.all(entries.map(async entry => ({
-      id: entry.entry_id, data: await parseData({id: entry.entry_id, data: entry.data}),
+      id: entry.id, data: await parseData({id: entry.id, data: entry.data}),
       digest: generateDigest({revision: entry.revision, data: entry.data}),
     })));
     store.clear(); for (const entry of staged) store.set(entry);

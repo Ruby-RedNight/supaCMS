@@ -1,6 +1,7 @@
 import type { RouteKit } from '../router.js';
+import { DELIVERY, deliveryCaller } from '../router.js';
 import { previewMetadata, previewSession, sessionContext } from '../preview.js';
-import { queryContent, resolveRoute } from '../query.js';
+import { deliveryContext, queryContent, resolveRoute } from '../query.js';
 import { json, text } from '../utils.js';
 
 export function registerQuery({ query, paths }: RouteKit) {
@@ -32,12 +33,15 @@ export function registerQuery({ query, paths }: RouteKit) {
   for (const path of ['/v1/content/query', '/v1/query', '/v1/preview/query']) {
     query(
       path,
-      path === '/v1/query' ? 'content:read' : undefined,
+      path === '/v1/query' ? 'content:read' : path === '/v1/content/query' ? DELIVERY : undefined,
       'Query content with filters, search, projections and bounded references',
       properties,
       async (tx, b, c, actor) => {
-        if (!path.includes('/preview/')) {
+        if (path === '/v1/query') {
           return queryContent(tx, b, { actor });
+        }
+        if (path === '/v1/content/query') {
+          return queryContent(tx, b, deliveryContext(deliveryCaller(c)));
         }
         const session = await previewSession(tx, c);
         return {
@@ -55,12 +59,12 @@ export function registerQuery({ query, paths }: RouteKit) {
   for (const path of ['/v1/content/resolve', '/v1/preview/resolve']) {
     query(
       path,
-      undefined,
+      path.includes('/preview/') ? undefined : DELIVERY,
       'Resolve a site path to a visible entry or a redirect',
       { path: text },
       async (tx, b, c) => {
         if (!path.includes('/preview/')) {
-          return resolveRoute(tx, b.path, {});
+          return resolveRoute(tx, b.path, deliveryContext(deliveryCaller(c)));
         }
         const session = await previewSession(tx, c);
         return {

@@ -1,37 +1,38 @@
+import { randomUUID } from 'node:crypto';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  ListToolsRequestSchema,
+  CallToolRequestSchema,
+  type CallToolRequest,
+} from '@modelcontextprotocol/sdk/types.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { mcpGroup, mcpGroups, type McpGroup } from './mcp-groups.js';
+import { mcpGroups, mcpOperation, type McpGroup } from './mcp-groups.js';
 import { canonicalJson, hash } from './pure.js';
 import { CMSApiError, SupaCMS } from './sdk.js';
 
 type Spec = Record<string, any>;
+type Validator = ((value: unknown) => boolean) & { errors?: unknown };
 
-const EDITORIAL_PATHS = new Set([
-  '/v1/agent/context',
-  '/v1/models/{id}/contract',
-  '/v1/query',
-  '/v1/content/query',
-  '/v1/entries/{id}',
-  '/v1/changesets',
-  '/v1/changesets/{id}/review',
-  '/v1/changesets/{id}/commit',
-  '/v1/releases',
-  '/v1/releases/{id}',
-  '/v1/releases/{id}/review',
-  '/v1/releases/{id}/publish',
-  '/v1/preview-sessions',
-  '/v1/preview-exchanges',
-  '/v1/preview/content/{id}',
-  '/v1/preview-targets',
-  '/v1/preview/context',
-  '/v1/preview/version',
-  '/v1/preview/query',
-  '/v1/preview/resolve',
-  '/v1/preview/assets/{id}/url',
-  '/v1/preview-sessions/{id}/revoke',
-]);
+// Printable ASCII without surrounding spaces survives HTTP header encoding unchanged.
+const idempotencyKeySchema = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 120,
+  pattern: '^[\\x21-\\x7e]([\\x20-\\x7e]*[\\x21-\\x7e])?$',
+  description:
+    'Optional. Reuse the same key to retry a write deterministically; omitted keys are generated per call.',
+};
+
+export type McpServerOptions = {
+  profile?: 'full' | 'editorial';
+  /**
+   * Each request gets a fresh server (Streamable HTTP without sessions), so the editorial
+   * profile cannot remember a loaded group. Discovery then returns full tool definitions and
+   * every catalog tool stays callable; the API still enforces authority on each call.
+   */
+  stateless?: boolean;
+};
 
 function failure(error: unknown) {
   if (
@@ -60,27 +61,38 @@ export function createMcpServer(
   spec: Spec,
   client: Pick<SupaCMS, 'raw'>,
   _legacyModels: Spec[] = [],
-  options: { profile?: 'full' | 'editorial' } = {},
+  options: McpServerOptions = {},
 ) {
   const server = new Server(
-    { name: 'supacms', version: '0.1.0' },
+    { name: 'supacms', version: '1.0.0' },
     { capabilities: { tools: { listChanged: true } } },
   );
   const ajv = new Ajv2020({ strict: false });
   (addFormats as any)(ajv);
+  // Compiling ~100 schemas per stateless HTTP request would dominate its cost.
+  const lazyValidator = (schema: Spec, compiler: Ajv2020 = ajv): Validator => {
+    let compiled: Validator | undefined;
+    const validate: Validator = value => {
+      compiled ??= compiler.compile(schema) as Validator;
+      const valid = compiled(value);
+      validate.errors = compiled.errors;
+      return valid;
+    };
+    return validate;
+  };
 
   const catalog = new Map<string, any>();
   let activeGroup: McpGroup | undefined;
-  const visible = (tool: any) =>
+  const listed = (tool: any) =>
     options.profile !== 'editorial' || tool.editorial || tool.group === activeGroup;
+  const callable = (tool: any) => options.stateless || listed(tool);
 
   for (const [path, methods] of Object.entries(spec.paths) as [string, Spec][]) {
     for (const [method, op] of Object.entries(methods) as [string, Spec][]) {
-      if (!['get', 'post', 'put'].includes(method)) {
+      if (!['get', 'post', 'put', 'patch', 'delete'].includes(method)) {
         continue;
       }
-      const editorial =
-        EDITORIAL_PATHS.has(path) && !(path === '/v1/preview-targets' && method !== 'get');
+      const { name, group, editorial } = mcpOperation(method, path);
       const properties: Spec = {};
       const required: string[] = [];
 
@@ -104,9 +116,9 @@ export function createMcpServer(
         properties.body = op.requestBody.content['application/json'].schema;
         required.push('body');
       }
-      if (op.parameters.some((p: any) => p.name === 'Idempotency-Key')) {
-        properties.idempotency_key = { type: 'string', minLength: 1, maxLength: 120 };
-        required.push('idempotency_key');
+      const keyed = op.parameters.some((p: any) => p.name === 'Idempotency-Key');
+      if (keyed) {
+        properties.idempotency_key = idempotencyKeySchema;
       }
       const preview = op.security?.some((s: any) => s.previewToken);
       if (preview) {
@@ -117,26 +129,33 @@ export function createMcpServer(
       const inputSchema = { type: 'object', properties, required, additionalProperties: false };
       const readOnly = method === 'get' || op['x-read-only'] === true;
       const definition = {
-        name: op.operationId,
+        name,
         description:
           op.summary + (op['x-required-scope'] ? ` Requires ${op['x-required-scope']}.` : ''),
         inputSchema,
         annotations: {
           readOnlyHint: readOnly,
           destructiveHint: !readOnly,
-          idempotentHint: readOnly || Boolean(properties.idempotency_key),
+          // Without a caller-supplied key, a repeated POST is a new write.
+          idempotentHint: readOnly || method === 'put' || method === 'delete',
           openWorldHint: true,
         },
       };
-      catalog.set(op.operationId, {
+      if (catalog.has(name)) {
+        throw new Error(`Duplicate MCP tool ${name}`);
+      }
+      catalog.set(name, {
         definition,
         path,
         method,
         preview,
-        editorial,
-        group: mcpGroup(path),
-        public: op.security?.length === 0,
-        validate: ajv.compile(inputSchema),
+        keyed,
+        editorial: editorial === true,
+        group,
+        // Delivery forwards the caller's credential: it can unlock authenticated/private
+        // published models but never drafts. Only strictly anonymous operations drop it.
+        public: op.security?.length === 0 && op['x-delivery'] !== true,
+        validate: lazyValidator(inputSchema),
       });
     }
   }
@@ -166,7 +185,7 @@ export function createMcpServer(
         const next = new Map<string, any>();
         const contracts = response.items
           .map((model: Spec) => ({
-            model: model.model_id,
+            model: model.id,
             version: model.version,
             schema_fingerprint: hash(canonicalJson(model.schema)),
           }))
@@ -182,45 +201,46 @@ export function createMcpServer(
           };
         }
 
-        // A fresh validator permits independent model schemas with the same $id.
         for (const model of options.profile === 'editorial' ? [] : response.items) {
-          const name = `create_content_${model.model_id}`;
+          const name = `create_content_${model.id}`;
           const inputSchema = {
             type: 'object',
             additionalProperties: false,
-            required: ['body', 'idempotency_key'],
+            required: ['body'],
             properties: {
               body: {
                 type: 'object',
                 additionalProperties: false,
-                required: ['id', 'data'],
+                required: ['data'],
                 properties: {
                   id: { type: 'string' },
                   data: model.schema,
                 },
               },
-              idempotency_key: { type: 'string', minLength: 1, maxLength: 120 },
+              idempotency_key: idempotencyKeySchema,
             },
           };
+          // A fresh validator permits independent model schemas with the same $id.
           const validator = new Ajv2020({ strict: false });
           (addFormats as any)(validator);
           next.set(name, {
             definition: {
               name,
-              description: `Create a draft ${model.model_id} using schema version ${model.version}. Publication is separate.`,
+              description: `Create a draft ${model.id} using schema version ${model.version}. Publication is separate.`,
               inputSchema,
-              _meta: contracts.find((c: Spec) => c.model === model.model_id),
+              _meta: contracts.find((c: Spec) => c.model === model.id),
               annotations: {
                 readOnlyHint: false,
                 destructiveHint: false,
-                idempotentHint: true,
+                idempotentHint: false,
                 openWorldHint: true,
               },
             },
             path: '/v1/entries',
             method: 'post',
-            model: model.model_id,
-            validate: validator.compile(inputSchema),
+            keyed: true,
+            model: model.id,
+            validate: lazyValidator(inputSchema, validator),
           });
         }
 
@@ -261,7 +281,7 @@ export function createMcpServer(
         openWorldHint: true,
       },
     },
-    validate: ajv.compile(refreshSchema),
+    validate: lazyValidator(refreshSchema),
   });
 
   const discoverySchema = {
@@ -273,8 +293,9 @@ export function createMcpServer(
     editorial: true,
     definition: {
       name: 'discover_cms_tools',
-      description:
-        'List CMS tool groups. Supply a group to expose its tools in the editorial profile, replacing the previous extra group. Base editorial tools stay available. Re-list tools after selecting; grants are still enforced by the API.',
+      description: options.stateless
+        ? 'List CMS tool groups. Supply a group to receive its full tool definitions; call those tools directly by name. Grants are still enforced by the API.'
+        : 'List CMS tool groups. Supply a group to expose its tools in the editorial profile, replacing the previous extra group. Base editorial tools stay available. Re-list tools after selecting; grants are still enforced by the API.',
       inputSchema: discoverySchema,
       annotations: {
         readOnlyHint: true,
@@ -283,26 +304,29 @@ export function createMcpServer(
         openWorldHint: false,
       },
     },
-    validate: ajv.compile(discoverySchema),
+    validate: lazyValidator(discoverySchema),
   });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     let refreshError;
-    try {
-      await refresh();
-    } catch (error) {
-      refreshError = failure(error);
+    // Editorial lists no model-derived tools, so a refresh would only cost a request.
+    if (options.profile !== 'editorial') {
+      try {
+        await refresh();
+      } catch (error) {
+        refreshError = failure(error);
+      }
     }
     return {
       tools: [...catalog.values()]
-        .filter(visible)
+        .filter(listed)
         .concat([...dynamic.values()])
         .map(t => t.definition),
       ...(refreshError ? { _meta: { schema_refresh_error: refreshError } } : {}),
     };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async request => {
+  server.setRequestHandler(CallToolRequestSchema, async (request: CallToolRequest) => {
     const name = request.params.name;
     const args = request.params.arguments ?? {};
     try {
@@ -310,7 +334,7 @@ export function createMcpServer(
         await refresh();
       }
       const tool = catalog.get(name) ?? dynamic.get(name);
-      if (!tool || (!tool.model && !visible(tool))) {
+      if (!tool || (!tool.model && !callable(tool))) {
         throw new CMSApiError(
           404,
           'unknown_tool',
@@ -327,7 +351,7 @@ export function createMcpServer(
       }
       if (name === 'discover_cms_tools') {
         const group = args.group as McpGroup | undefined;
-        if (group && activeGroup !== group) {
+        if (group && activeGroup !== group && !options.stateless) {
           activeGroup = group;
           if (options.profile === 'editorial') {
             await notify();
@@ -340,7 +364,11 @@ export function createMcpServer(
             ? {
                 tools: [...catalog.values()]
                   .filter(t => t.group === group)
-                  .map(t => ({ name: t.definition.name, description: t.definition.description })),
+                  .map(t =>
+                    options.stateless
+                      ? t.definition
+                      : { name: t.definition.name, description: t.definition.description },
+                  ),
               }
             : {}),
         };
@@ -361,7 +389,9 @@ export function createMcpServer(
         path: args.path as any,
         query: args.query as any,
         body: tool.model ? { ...(args.body as any), model: tool.model } : args.body,
-        idempotencyKey: args.idempotency_key as string | undefined,
+        idempotencyKey: tool.keyed
+          ? ((args.idempotency_key as string | undefined) ?? randomUUID())
+          : undefined,
         token: tool.preview ? (args.preview_token as string) : tool.public ? null : undefined,
       });
 

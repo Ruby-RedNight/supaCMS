@@ -15,9 +15,9 @@ test('asset families preserve immutable version IDs and use concurrency checks',
 });
 test('duplicate candidates report verified metadata without claiming content hashes',async()=>{const result=await ok('/v1/assets/picture-v1/duplicates');assert.equal(result.exact,false);assert.equal(result.items[0].id,'picture-v2');});
 test('abandoned uploads cannot be signed or finalized and cleanup waits for upload expiry',async()=>{
- await ok('/v1/assets',{id:'abandoned',mime_type:'image/png',size:10});await ok('/v1/assets/abandoned/abandon',{});assert.equal((await call('/v1/assets/abandoned/upload-url',{})).body.error.code,'asset_abandoned');assert.equal((await call('/v1/assets/abandoned/finalize',{})).body.error.code,'asset_abandoned');assert.equal((await ok('/v1/maintenance/assets',{})).removed.length,0);
+ await ok('/v1/assets',{id:'abandoned',mime_type:'image/png',size:10});await ok('/v1/assets/abandoned',{},'DELETE');assert.equal((await call('/v1/assets/abandoned/upload-url',{})).body.error.code,'asset_abandoned');assert.equal((await call('/v1/assets/abandoned/finalize',{})).body.error.code,'asset_abandoned');assert.equal((await ok('/v1/maintenance/assets',{})).removed.length,0);
  await db.query("UPDATE cms.asset_cleanup SET remove_after=now()-interval '1 minute'");assert.deepEqual((await ok('/v1/maintenance/assets',{})).removed,['abandoned']);assert.equal(removed.length,1);assert.equal((await ok('/v1/maintenance/assets',{})).removed.length,0);
- assert.equal((await call('/v1/assets/picture-v1/abandon',{})).status,409);
+ assert.equal((await call('/v1/assets/picture-v1',{},'DELETE')).status,409);
 });
 test('SDK subscription emits state changes and supports cancellation',async()=>{
  const controller=new AbortController(),seen:string[]=[];let reads=0;

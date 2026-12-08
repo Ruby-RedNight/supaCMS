@@ -35,7 +35,15 @@ export function batch(value: unknown): Row[] {
   });
 }
 
-export async function propose(tx: Sql, name: string, input: unknown, actor: string) {
+export type WorkflowMeta = { title?: string | null; description?: string | null };
+
+export async function propose(
+  tx: Sql,
+  name: string,
+  input: unknown,
+  actor: string,
+  meta: WorkflowMeta = {},
+) {
   const items = batch(input);
   const parsed: Array<{
     item: Row;
@@ -163,11 +171,10 @@ export async function propose(tx: Sql, name: string, input: unknown, actor: stri
     data: r.data,
   }));
 
-  await tx.query('INSERT INTO cms.changesets(id,operations,actor) VALUES ($1,$2,$3)', [
-    name,
-    JSON.stringify(operations),
-    actor,
-  ]);
+  await tx.query(
+    'INSERT INTO cms.changesets(id,title,description,operations,actor) VALUES ($1,$2,$3,$4,$5)',
+    [name, meta.title ?? null, meta.description ?? null, JSON.stringify(operations), actor],
+  );
   await audit(tx, actor, 'changeset.propose', name);
   return one(tx, 'SELECT * FROM cms.changesets WHERE id=$1', [name]);
 }
@@ -186,7 +193,7 @@ export async function validateChanges(tx: Sql, changeset: Row) {
   if (uniqueModels.length > 0) {
     const modelRows = (
       await tx.query(
-        `SELECT v.*
+        `SELECT v.*, m.kind
          FROM cms.models m
          JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version
          WHERE m.id = ANY($1::text[])`,
@@ -196,6 +203,20 @@ export async function validateChanges(tx: Sql, changeset: Row) {
     for (const row of modelRows) {
       modelsById.set(row.model_id, row);
     }
+  }
+
+  const singletonOwners = new Map<string, string>();
+  const singletonRows = (
+    await tx.query(
+      `SELECT DISTINCT ON (e.model_id) e.model_id, e.id FROM cms.entries e
+       JOIN cms.models m ON m.id=e.model_id
+       WHERE m.kind='singleton' AND e.archived_at IS NULL AND e.model_id = ANY($1::text[])
+       ORDER BY e.model_id, e.id`,
+      [uniqueModels],
+    )
+  ).rows;
+  for (const row of singletonRows) {
+    singletonOwners.set(row.model_id, row.id);
   }
 
   const entriesById = new Map<string, Row>();
@@ -226,6 +247,14 @@ export async function validateChanges(tx: Sql, changeset: Row) {
         entry: op.entry,
         code: 'entry_archived',
       });
+    }
+    if (op.action === 'entry.create' && !current && model.kind === 'singleton') {
+      const existing = singletonOwners.get(op.model);
+      if (existing && existing !== op.entry) {
+        errors.push({ index, entry: op.entry, code: 'singleton_exists', existing });
+      } else {
+        singletonOwners.set(op.model, op.entry);
+      }
     }
     if (
       op.action === 'entry.create'
@@ -259,11 +288,18 @@ export async function commitChanges(tx: Sql, name: string, actor: string) {
   if (changeset.state === 'committed') {
     return changeset.result;
   }
+  if (changeset.state === 'rejected') {
+    throw new ApiError(409, 'changeset_rejected', 'This proposal was rejected; propose a new one');
+  }
   const operations = changeset.operations as Change[];
   // Deterministic lock ordering avoids deadlocks between overlapping batches.
   await tx.query('SELECT id FROM cms.entries WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE', [
     operations.map(o => o.entry),
   ]);
+  await tx.query(
+    "SELECT id FROM cms.models WHERE id=ANY($1::text[]) AND kind='singleton' ORDER BY id FOR UPDATE",
+    [operations.filter(o => o.action === 'entry.create').map(o => o.model)],
+  );
   const report = await validateChanges(tx, changeset);
   if (!report.valid) {
     const principal = (
@@ -277,7 +313,12 @@ export async function commitChanges(tx: Sql, name: string, actor: string) {
       throw new ApiError(409, 'entry_archived', 'Restore the entry before editing', errors);
     }
     throw new ApiError(
-      report.errors.some(e => e.code.endsWith('conflict') || e.code === 'entry_archived')
+      report.errors.some(
+        e =>
+          e.code.endsWith('conflict') ||
+          e.code === 'entry_archived' ||
+          e.code === 'singleton_exists',
+      )
         ? 409
         : 422,
       'changeset_invalid',
@@ -339,7 +380,13 @@ export function diff(before: any, after: any, path = ''): Row[] {
   return [{ op: 'replace', path, before, after }];
 }
 
-export async function createRelease(tx: Sql, name: string, input: unknown, actor: string) {
+export async function createRelease(
+  tx: Sql,
+  name: string,
+  input: unknown,
+  actor: string,
+  meta: WorkflowMeta = {},
+) {
   const entries = batch(input);
   for (const entry of entries) {
     fields(entry, ['entry', 'revision', 'expected_published_revision']);
@@ -351,8 +398,8 @@ export async function createRelease(tx: Sql, name: string, input: unknown, actor
   }
   const baselineVersion = await currentDeliveryVersion(tx);
   await tx.query(
-    'INSERT INTO cms.releases(id,baseline,baseline_version,actor) VALUES ($1,$2,$3,$4)',
-    [name, '{}', baselineVersion, actor],
+    'INSERT INTO cms.releases(id,title,description,baseline_version,actor) VALUES ($1,$2,$3,$4,$5)',
+    [name, meta.title ?? null, meta.description ?? null, baselineVersion, actor],
   );
   for (const entry of entries) {
     await tx.query(
@@ -365,7 +412,12 @@ export async function createRelease(tx: Sql, name: string, input: unknown, actor
 }
 
 export async function getRelease(tx: Sql, name: string): Promise<Row & { entries: Row[] }> {
-  const release = await one(tx, 'SELECT * FROM cms.releases WHERE id=$1', [name]);
+  const release = await one(
+    tx,
+    'SELECT id,title,description,baseline_version::text AS baseline_version,state,actor,created_at,published_at FROM cms.releases WHERE id=$1',
+    [name],
+  );
+  release.baseline_version = Number(release.baseline_version);
   const entries = (
     await tx.query(
       'SELECT entry_id AS entry,revision,expected_published_revision FROM cms.release_entries WHERE release_id=$1 ORDER BY entry_id',
@@ -380,7 +432,7 @@ export async function releaseContainsEntry(
   releaseId: string,
   entryId: string,
 ): Promise<boolean> {
-  const release = await one(tx, 'SELECT baseline, baseline_version FROM cms.releases WHERE id=$1', [
+  const release = await one(tx, 'SELECT baseline_version FROM cms.releases WHERE id=$1', [
     releaseId,
   ]);
   const staged = await tx.query(
@@ -390,29 +442,11 @@ export async function releaseContainsEntry(
   if (staged.rows.length > 0) {
     return true;
   }
-  if (release.baseline_version !== null && release.baseline_version !== undefined) {
-    const baseline = await tx.query(
-      'SELECT 1 FROM cms.publication_history WHERE entry_id=$1 AND valid_from <= $2 AND (valid_to IS NULL OR valid_to > $2) LIMIT 1',
-      [entryId, Number(release.baseline_version)],
-    );
-    return baseline.rows.length > 0;
-  }
-  return Object.hasOwn(release.baseline ?? {}, entryId);
-}
-
-export async function releaseManifest(tx: Sql, name: string) {
-  const release = await getRelease(tx, name);
-  let base: Record<string, number> = release.baseline ?? {};
-  if (release.baseline_version !== null && release.baseline_version !== undefined) {
-    const rows = (
-      await tx.query(
-        'SELECT entry_id, revision FROM cms.publication_history WHERE valid_from <= $1 AND (valid_to IS NULL OR valid_to > $1)',
-        [Number(release.baseline_version)],
-      )
-    ).rows;
-    base = Object.fromEntries(rows.map(r => [r.entry_id, r.revision]));
-  }
-  return { ...base, ...Object.fromEntries(release.entries.map(e => [e.entry, e.revision])) };
+  const baseline = await tx.query(
+    'SELECT 1 FROM cms.publication_history WHERE entry_id=$1 AND valid_from <= $2 AND (valid_to IS NULL OR valid_to > $2) LIMIT 1',
+    [entryId, Number(release.baseline_version)],
+  );
+  return baseline.rows.length > 0;
 }
 
 /** Point-in-time preflight. Publication always repeats its checks under locks. */

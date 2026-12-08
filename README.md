@@ -6,6 +6,8 @@ Atomic changesets and multi-entry releases are also implemented. They provide th
 
 Releases can publish and unpublish at specified dates and times, with durable scheduling, cancellation, rescheduling, retries, and observable failures. The core also includes signed webhooks, pinned reusable components, validated references, Supabase Storage assets, model-scoped agent credentials, independent approvals, a typed TypeScript client, and an MCP server.
 
+v1.0 adds per-model delivery policies (`public`, `authenticated` via Supabase Auth JWTs, `private`), singleton models, idiomatic `PATCH`/`DELETE` routes and Studio listing APIs, and a remote Streamable HTTP `/mcp` endpoint. It can also run entirely inside Supabase: an Edge Function, a Vault-backed `pg_cron` tick, optional Realtime broadcasts and one-command onboarding (`npm run supabase:init`). That path is verified locally, not yet on a hosted project; see [Run inside Supabase](#run-inside-supabase).
+
 ## Start here
 
 - [Agent-first Supabase CMS roadmap](docs/AGENT-FIRST-ROADMAP.md)
@@ -15,7 +17,24 @@ Releases can publish and unpublish at specified dates and times, with durable sc
 - [Launch plan and remaining gates](docs/LAUNCH.md)
 - [Prepare and verify a release](docs/RELEASING.md)
 
-`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). The current candidate is a local developer preview and is not yet published to npm or deployed as a hosted service. The local Astro workshop is not a public administrative UI.
+`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). Version 1.0.0 is not yet published to npm or deployed as a hosted service. The local Astro workshop is not a public administrative UI.
+
+## Local development
+
+Pick one; none of them needs keys, a `.env` file or copied secrets.
+
+| Path | Commands |
+| --- | --- |
+| Embedded PostgreSQL, no Docker | `npm run migrate`, `npm run token -- local-admin admin`, then `npm run dev` (data in `.data/`; see [Persistent local API](#persistent-local-api)) |
+| Local Supabase + Node | `supabase start`, then `npm run dev:supabase` |
+| Local Supabase + Edge Function | `supabase start`, then `npm run supabase:init -- --local`, then `supabase functions serve supacms --no-verify-jwt` |
+
+The Supabase paths need Docker and the Supabase CLI and work directly from the repository root (which includes `supabase/config.toml` with `[functions.supacms] verify_jwt = false`). Both paths read the running stack with `supabase status -o env` (pass `--workdir <dir>` to point elsewhere):
+
+- `npm run dev:supabase` migrates the local database, installs `supacms_runtime`, creates the private `cms-assets` bucket, prints a `local-admin` token on its first run, and starts the API, scheduler and webhooks on http://127.0.0.1:4310. The API connects as `supacms_runtime`, never as `postgres`. Realtime broadcasts are on, and CORS allows `localhost` and `127.0.0.1` on ports 3000, 4321 and 5173 (override with `CORS_ALLOWED_ORIGINS`).
+- `npm run supabase:init -- --local` performs the same one-time setup for the function. Under `supabase functions serve`, the function derives its `supacms_runtime` connection from the injected `SUPABASE_DB_URL`, defaults Storage to `cms-assets` and enables Realtime. It accepts JWTs issued by local Supabase Auth. Routes are under http://127.0.0.1:54321/functions/v1/supacms/.
+
+Local-only defaults apply only when the function sees the Supabase CLI gateway (`SUPABASE_URL=http://kong:8000`). Hosted projects still require `DATABASE_URL`, and the Auth issuer must still match `SUPABASE_URL` exactly.
 
 ## Agent recipes and skills
 
@@ -32,7 +51,7 @@ npm run demo
 
 Open http://127.0.0.1:4311. The lab starts ephemeral PostgreSQL through PGlite and renders published, live, and frozen views side by side. Save a draft, publish it, and open a snapshot. The management token stays on the demo server. Stopping discards demo data. Demo sessions expire after one hour; restart to renew them.
 
-The demo consumes the public API. Its `/demo/*` conveniences are absent from the normal API server. It binds to loopback and checks browser origins. Live refresh uses polling in this version, not Realtime.
+The demo consumes the public API. Its `/demo/*` conveniences are absent from the normal API server. It binds to loopback and checks browser origins. Live refresh in the lab uses polling; deployments can also enable Realtime broadcasts (see [Run inside Supabase](#run-inside-supabase)).
 
 ## Persistent local API
 
@@ -58,9 +77,26 @@ Scopes: `content:read`, `content:write`, `content:publish`, `content:approve`, `
 { "id": "page-agent", "scopes": ["content:read", "content:write", "preview:create"], "models": ["page"] }
 ```
 
-The response returns the bearer token once. Omit `models` for project-wide access; a non-empty allowlist limits content, schemas, batches, releases, schedules, and preview reads. `admin` cannot be combined with a model allowlist. Asset grants are project-wide; components require a project-wide schema identity. Revoke with `POST /v1/credentials/{id}/revoke` and `{}`. `/v1/me` reports the current grants.
+The response returns the bearer token once. Omit `models` for project-wide access; a non-empty allowlist limits content, schemas, batches, releases, schedules, and preview reads. `admin` cannot be combined with a model allowlist. Asset grants are project-wide; components require a project-wide schema identity. Revoke with `DELETE /v1/credentials/{id}`. `/v1/me` reports the current grants.
 
 Preview sessions are independent capabilities; revoke them separately or let them expire.
+
+## Run inside Supabase
+
+The same API runs as a Supabase Edge Function (`supabase/functions/supacms/index.ts`), so no external server is required:
+
+```sh
+npm run supabase:init -- --create-bucket --admin-email you@example.com --issue-token bootstrap-admin
+supabase functions deploy supacms --no-verify-jwt
+# then run ops/pg-cron-tick.sql in the SQL editor
+```
+
+- `npm run supabase:init` uses the owner `DATABASE_URL` to apply `migrations/001_init.sql` and `ops/runtime-role.sql`. It sets the `supacms_runtime` password from `SUPACMS_RUNTIME_PASSWORD`, verifies or creates a private Storage bucket of at most 50 MiB, maps an Auth user to an admin identity, issues a one-time bootstrap token, and checks readiness. It is idempotent and never prints secrets.
+- The function serves `/health`, `/ready`, `/openapi.json`, `/mcp` and `/v1/*` under `/functions/v1/supacms/`, connects as `supacms_runtime` through the transaction pooler (`DATABASE_POOL_MAX` defaults to 3), and verifies Supabase Auth JWTs itself.
+- `ops/pg-cron-tick.sql` calls `POST /v1/internal/tick` every minute with a `WORKER_SECRET` read from Vault. Each tick drains up to 25 scheduled releases, expirations and webhook deliveries.
+- With `SUPACMS_REALTIME_ENABLED=true` on the function (`SUPABASE_REALTIME_ENABLED` on a Node server), publication changes broadcast `{ version }` (the same value as `GET /v1/content-version`) on topic `supacms:delivery`, event `delivery_version`, after commit. Polling remains the fallback.
+
+Full steps and the verification boundary are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#run-entirely-inside-supabase).
 
 ## Supabase connection
 
@@ -114,7 +150,7 @@ curl http://127.0.0.1:4310/v1/content/homepage
 
 ## Preview integration
 
-See [PREVIEW-API.md](PREVIEW-API.md) for shared public/preview SDK loaders, target discovery, session inspection, cookie entry/exit handlers, scoped live invalidation, release readiness, and migration 008/009 upgrade instructions (run `npm run migrate` and re-run `ops/runtime-role.sql` when upgrading through `009_publication_history.sql`). This keeps the API headless and provides the integration boundary for the next example application.
+See [PREVIEW-API.md](PREVIEW-API.md) for shared public/preview SDK loaders, target discovery, session inspection, cookie entry/exit handlers, scoped live invalidation, release readiness, and upgrade instructions (run `npm run supabase:init`, or `npm run migrate` and re-run `ops/runtime-role.sql`, after upgrading). This keeps the API headless and provides the integration boundary for the next example application.
 
 ## Preview semantics
 
@@ -170,7 +206,7 @@ Release membership and revisions cannot be edited through the API: create anothe
 
 ## Scheduled publication
 
-Apply all migrations, including 004, with `npm run migrate` before starting the updated API. The API and local demo run a scheduler automatically. The API's default poll interval is one second; execution occurs on or after the requested instant, subject to load and availability. No publication happens while all workers are stopped. Pending jobs persist in PostgreSQL and catch up after restart.
+Apply `migrations/001_init.sql` with `npm run migrate` (or `npm run supabase:init`) before starting the API. The API and local demo run a scheduler automatically; inside Supabase, the `pg_cron` tick replaces it with up to one minute of latency. The API's default poll interval is one second; execution occurs on or after the requested instant, subject to load and availability. No publication happens while all workers are stopped. Pending jobs persist in PostgreSQL and catch up after restart.
 
 Create an immutable release first, then call:
 
@@ -192,7 +228,7 @@ This schedules 9 a.m. at UTC−05:00 (14:00 UTC). Timestamps require an explicit
 
 - `GET /v1/releases/{id}/schedule` returns timing, version, status, attempt count, and structured failure details.
 - To reschedule, call the same scheduling endpoint with the current `expected_version` and a new timestamp. `0` means no schedule exists yet. The frozen release contents do not change.
-- `POST /v1/releases/{id}/schedule/cancel` with `{ "expected_version": 1 }` cancels a pending job. Cancellation leaves drafts, previews, and published content alone.
+- `DELETE /v1/releases/{id}/schedule` with `{ "expected_version": 1 }` cancels a pending job. Cancellation leaves drafts, previews, and published content alone.
 - `GET /v1/release-schedules?status=failed` lists failures. Listing accepts `status`, `limit`, and `after` (release ID).
 - Scheduling, rescheduling and cancellation require `content:publish` or `admin`; reads require `content:read` or `admin`.
 - The worker rechecks the scheduling identity's publication grant. Revocation or removal of that grant fails the pending job instead of publishing.
@@ -202,7 +238,7 @@ This schedules 9 a.m. at UTC−05:00 (14:00 UTC). Timestamps require an explicit
 
 Cancellation and execution serialize on the release row. If execution wins the race, cancellation cannot undo publication. Multiple PostgreSQL workers use row locks with `SKIP LOCKED`, and publication plus job completion are atomic. No long-lived claim survives a worker crash.
 
-For a separate hosted worker, set `SCHEDULER_ENABLED=false` on API instances and run `npm run worker` with the same `DATABASE_URL`. `npm run worker -- --once` processes up to 25 publications, 25 expirations, and 25 webhook deliveries, then exits, suitable for an external scheduler. Do not launch a separate worker against an embedded database directory. `SCHEDULER_INTERVAL_MS` accepts 100–60000 milliseconds.
+For a separate hosted worker, set `SCHEDULER_ENABLED=false` on API instances and run `npm run worker` with the same `DATABASE_URL`. `npm run worker -- --once` processes up to 25 publications, 25 expirations, and 25 webhook deliveries, then exits, suitable for an external scheduler. `POST /v1/internal/tick` (bearer `WORKER_SECRET`) does the same over HTTP for `pg_cron`. Do not launch a separate worker against an embedded database directory. `SCHEDULER_INTERVAL_MS` accepts 100–60000 milliseconds.
 
 Scheduled publication changes what the CMS delivery API returns. Connect the durable publication webhooks below to your static-site builder or CDN invalidation handler. Hosted Supabase and multi-process PostgreSQL execution still need deployment verification.
 
@@ -246,11 +282,11 @@ Enable the project policy with `PUT /v1/policy`:
 
 When enabled, individual entry publication is blocked; publish a release. A credential with `content:approve` calls `POST /v1/releases/{id}/approve` and `{}`. That identity must differ from both the release creator and every selected revision’s author. The approval covers immutable release revisions, so subsequent drafts cannot slip into the approved publication. The approval is rechecked when a scheduled release executes. Revoking the approval or approver’s credential blocks publication.
 
-Use `GET /v1/releases/{id}/approval` to inspect it and `POST /v1/releases/{id}/approval/revoke` to withdraw it. Policy updates use optimistic version checks. Independence is between credentials; an operator who can issue credentials remains trusted. Unpublishing requires publication authority and does not need a separate approval.
+Use `GET /v1/releases/{id}/approval` to inspect it and `DELETE /v1/releases/{id}/approval` to withdraw it. Policy updates use optimistic version checks. Independence is between credentials; an operator who can issue credentials remains trusted. Unpublishing requires publication authority and does not need a separate approval.
 
 ## Scheduled unpublishing
 
-Call `POST /v1/releases/{id}/expiration` with `{ "scheduled_for": "2030-09-22T09:00:00-05:00", "expected_version": 0 }`. The timestamp must be in the future and after any scheduled publication. This works for staged or published releases. Reschedule with the latest version; cancel at `POST /v1/releases/{id}/expiration/cancel` with `expected_version`.
+Call `POST /v1/releases/{id}/expiration` with `{ "scheduled_for": "2030-09-22T09:00:00-05:00", "expected_version": 0 }`. The timestamp must be in the future and after any scheduled publication. This works for staged or published releases. Reschedule with the latest version; cancel with `DELETE /v1/releases/{id}/expiration` and `expected_version`.
 
 Inspect one job at `GET /v1/releases/{id}/expiration`, or discover failures at `GET /v1/release-expirations?status=failed`. Listing supports `limit` and `after`. Manual removal uses `POST /v1/releases/{id}/unpublish` and `{}`.
 
@@ -298,9 +334,11 @@ const publicPage = await cms.request('get', '/v1/content/{id}', {
 
 Public reads omit the management token with `token: null`; preview reads provide their preview token. Dynamic content fields use the model’s JSON Schema at runtime. `CMSApiError` includes `status`, `code`, and `details`. Requests have a 30-second default timeout and reject redirects; pass an `AbortSignal` to override. Retries are explicit: reuse the same idempotency key and identical body after a transport interruption.
 
-Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-0.1.0.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
+Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-1.0.0.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
 
-MCP tools are generated from the same OpenAPI contract. For example, `post__v1_entries` accepts `body` and `idempotency_key`; `get__v1_entries_id` accepts `path: { id }`. Tools expose required scopes and read/write annotations, validate their arguments, and return structured API errors. Every call goes through the HTTP API’s authorization and transaction rules. The MCP process never connects directly to Postgres or receives a Supabase service-role key. Preview-reading tools require an explicit `preview_token`.
+MCP tools are generated from the same OpenAPI contract, each under a stable semantic name defined in `src/mcp-groups.ts` (for example `propose_changeset`, `review_changeset`, `commit_changeset`, `publish_release`). `create_entry` accepts `body` and an optional `idempotency_key`; `get_entry` accepts `path: { id }`. When `idempotency_key` is omitted the MCP server generates a fresh key per call; pass your own to make a retry return the original result instead of writing twice. Tools expose required scopes and read/write annotations, validate their arguments, and return structured API errors. Every call goes through the HTTP API’s authorization and transaction rules. The MCP process never connects directly to Postgres or receives a Supabase service-role key. Preview-reading tools require an explicit `preview_token`.
+
+The API also serves MCP over stateless Streamable HTTP at `/mcp` (`POST`; `GET` returns 405 because no server-initiated stream exists). Send `Authorization: Bearer <token>` with a management token or a Supabase Auth JWT that has a CMS identity grant; requests without a valid credential get `401` before any MCP handshake. `?profile=editorial` (default) or `?profile=full` selects the catalog. Each tool call is replayed in-process through the HTTP API with the caller's exact `Authorization` header, so scopes, model and field policies and rate limits (the management bucket) apply unchanged. Because the endpoint is stateless, `discover_cms_tools` returns the selected group's full tool definitions, which can then be called directly by name.
 
 ## Verification
 
@@ -317,7 +355,7 @@ Alternatively set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a local Chrome binary. Bro
 
 ## Remaining integration work
 
-Supabase Auth/JWT mapping, a restricted runtime role, request/query budgets and polling invalidation are implemented. Hosted Supabase integration verification and a native Realtime transport remain. Framework preview adapters and the preview inspection dock are implemented with local evidence. A hosted contention/load harness is included but needs staging credentials. Website ingestion is still a separate future client of this API. SDK and MCP archives support local installation; npm publication and public distribution remain pending.
+Supabase Auth/JWT mapping, a restricted runtime role, request/query budgets, polling invalidation, an Edge Function entrypoint, a `pg_cron` tick and an optional Realtime broadcast are implemented. The Supabase-native path is verified locally against a `supabase start` stack (`supabase functions serve`, `pg_cron` tick, Storage, Realtime, `/mcp`, and local Supabase Auth JWTs inside the function); `supabase functions deploy` to a hosted project remains unverified. Framework preview adapters and the preview inspection dock are implemented with local evidence. A hosted contention/load harness is included but needs staging credentials. Website ingestion is still a separate future client of this API. SDK and MCP archives support local installation; npm publication remains pending.
 
 ## Open-source foundations
 
@@ -349,4 +387,4 @@ npm run sdk:check
 npm run sdk:pack
 ```
 
-The archive is written to `dist/supacms-client-0.1.0.tgz`. This prerelease is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.
+The archive is written to `dist/supacms-client-1.0.0.tgz`. It is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.

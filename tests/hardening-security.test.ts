@@ -477,7 +477,7 @@ test('POST /v1/maintenance/assets commits succeeded deletions during partial fai
 
   for (const assetId of ['partial-a', 'partial-b']) {
     await ok(assetApp, 'POST', '/v1/assets', { id: assetId, mime_type: 'image/png', size: 10 });
-    await ok(assetApp, 'POST', `/v1/assets/${assetId}/abandon`, {});
+    await ok(assetApp, 'DELETE', `/v1/assets/${assetId}`, {});
   }
   // Verify asset.create audit records exist
   const assetAudit = await baseDb.query(

@@ -22,7 +22,7 @@ try {
  };
  const seeds=JSON.parse(await readFile(new URL('../fixtures/fieldnotes.json',import.meta.url),'utf8'));
  const models=await request('GET','/v1/models');
- for(const model of seeds.models)if(!models.items.some((m:any)=>m.model_id===model.id)){
+ for(const model of seeds.models)if(!models.items.some((m:any)=>m.id===model.id)){
   if(model.id==='journal-article'){
    const registry=await request('GET','/v1/components');if(!registry.items.some((c:any)=>c.id==='article-blocks'))await request('POST','/v1/components',seeds.component);
   }
@@ -42,7 +42,7 @@ try {
 
  // Upgrade the demo through versioned schemas and atomic CMS changesets. Never
  // publish an intervening editorial draft as a side effect of refreshing a site.
- const articleModel=(await request('GET','/v1/models')).items.find((m:any)=>m.model_id==='journal-article');
+ const articleModel=(await request('GET','/v1/models')).items.find((m:any)=>m.id==='journal-article');
  if(!articleModel.schema.properties.route){
   const schema=structuredClone(articleModel.schema);
   schema.properties.route={type:'string','x-cms-path':true};
@@ -68,14 +68,14 @@ try {
  const items:any[]=[];let after='';
  do{const page=await request('GET',`/v1/content?limit=100&after=${after}`,undefined,true);items.push(...page.items);after=page.next_cursor??'';}while(after);
  const allowed=new Set(['journal-site','journal-article','journal-author']);
- const records=items.filter(e=>allowed.has(e.model_id));
+ const records=items.filter(e=>allowed.has(e.model));
  const snapshot={generated_at:new Date().toISOString(),source:'supaCMS published delivery API',mode:'build-time snapshot',records};
  await mkdir(resolve(output,'content'),{recursive:true});await mkdir(resolve(output,'public/content'),{recursive:true});
  const previous=await readFile(resolve(output,'content/published.json'),'utf8').then(JSON.parse).catch(error=>{if(error.code==='ENOENT')return {records:[]};throw error;});
- for(const record of previous.records)if(/^[a-zA-Z0-9_-]+$/.test(record.entry_id)&&!records.some(item=>item.entry_id===record.entry_id))await unlink(resolve(output,`public/content/${record.entry_id}.json`)).catch(error=>{if(error.code!=='ENOENT')throw error;});
+ for(const record of previous.records)if(/^[a-zA-Z0-9_-]+$/.test(record.id)&&!records.some(item=>item.id===record.id))await unlink(resolve(output,`public/content/${record.id}.json`)).catch(error=>{if(error.code!=='ENOENT')throw error;});
  await writeFile(resolve(output,'content/published.json'),JSON.stringify(snapshot,null,2)+'\n');
  await writeFile(resolve(output,'public/content/published.json'),JSON.stringify(snapshot,null,2)+'\n');
- for(const entry of records)await writeFile(resolve(output,`public/content/${entry.entry_id}.json`),JSON.stringify(await request('GET',`/v1/content/${entry.entry_id}`,undefined,true),null,2)+'\n');
+ for(const entry of records)await writeFile(resolve(output,`public/content/${entry.id}.json`),JSON.stringify(await request('GET',`/v1/content/${entry.id}`,undefined,true),null,2)+'\n');
  await writeFile(resolve(output,'public/content/links.json'),JSON.stringify(await request('POST','/v1/content/query',{model:'journal-article',expand:1},true),null,2)+'\n');
  await writeFile(resolve(output,'public/openapi.json'),JSON.stringify(await request('GET','/openapi.json',undefined,true),null,2)+'\n');
  console.log(`Exported ${records.length} published CMS records to ${output}`);

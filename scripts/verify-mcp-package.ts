@@ -61,18 +61,18 @@ try{
  const errors=await open(admin);
  assert.equal((await client!.listTools()).tools.length,26);
  assert.notEqual((await client!.callTool({name:'discover_cms_tools',arguments:{group:'modeling'}})).isError,true);
- assert.ok((await client!.listTools()).tools.some(t=>t.name==='post__v1_models'));
- const model=await client!.callTool({name:'post__v1_models',arguments:{body:{id:'package_article',schema:{type:'object',properties:{title:{type:'string'}},required:['title']}},idempotency_key:'package-model'}});
+ assert.ok((await client!.listTools()).tools.some(t=>t.name==='create_model'));
+ const model=await client!.callTool({name:'create_model',arguments:{body:{id:'package_article',schema:{type:'object',properties:{title:{type:'string'}},required:['title']}},idempotency_key:'package-model'}});
  assert.notEqual(model.isError,true);
  const refresh=await client!.callTool({name:'refresh_cms_schema',arguments:{}});assert.equal((refresh.structuredContent as any).models[0].model,'package_article');
  await client!.callTool({name:'discover_cms_tools',arguments:{group:'editing'}});
- const draft=await client!.callTool({name:'post__v1_entries',arguments:{body:{id:'package-entry',model:'package_article',data:{title:'Installed package'}},idempotency_key:'package-entry'}});
+ const draft=await client!.callTool({name:'create_entry',arguments:{body:{id:'package-entry',model:'package_article',data:{title:'Installed package'}},idempotency_key:'package-entry'}});
  assert.notEqual(draft.isError,true);assert.equal((await api.raw('get','/v1/entries/package-entry')).data.title,'Installed package');
  await assert.rejects(api.raw('get','/v1/content/package-entry',{token:null}),(e:any)=>e.status===404);
  assert.equal(errors(),'');await client!.close();client=undefined;
  const scopedErrors=await open(scoped);
  await client!.callTool({name:'discover_cms_tools',arguments:{group:'modeling'}});
- const forbidden=await client!.callTool({name:'post__v1_models',arguments:{body:{id:'forbidden_model',schema:{type:'object'}},idempotency_key:'forbidden'}});
+ const forbidden=await client!.callTool({name:'create_model',arguments:{body:{id:'forbidden_model',schema:{type:'object'}},idempotency_key:'forbidden'}});
  assert.equal((forbidden.structuredContent as any).error.status,403);assert.equal(scopedErrors(),'');
  console.log('Clean artifact install and real stdio passed: configuration, group discovery, model refresh, draft state, public isolation and grant enforcement.');
 }finally{

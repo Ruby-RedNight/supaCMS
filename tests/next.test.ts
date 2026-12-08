@@ -35,7 +35,7 @@ test('internal links validate targets and protect publication integrity',async()
  const query=await ok('POST','/v1/content/query',{model:'page',where:{path:'/title',op:'eq',value:'Source'},expand:1},null);assert.equal(query.included.target.data.title,'Target');assert.equal(query.links.source['/link'].href,'/target#intro');
 });
 test('changing a target route updates resolved links and preserves an old URL redirect',async()=>{
- await ok('POST','/v1/entries/target/patch',{expected_revision:1,operations:[{op:'set',path:'/path',value:'/new-target'}]});await publish('target',2,1);
+ await ok('PATCH','/v1/entries/target',{expected_revision:1,operations:[{op:'set',path:'/path',value:'/new-target'}]});await publish('target',2,1);
  const result=await ok('POST','/v1/content/resolve',{path:'/target'},null);assert.equal(result.redirect,true);assert.equal(result.path,'/new-target');
  const query=await ok('POST','/v1/content/query',{model:'page',where:{path:'/title',op:'eq',value:'Source'}},null);assert.equal(query.links.source['/link'].href,'/new-target#intro');
 });
@@ -46,44 +46,44 @@ test('query sorting, keyset pagination, projections and total counts work togeth
  const second=await ok('POST','/v1/content/query',{...q,after:first.next_cursor},null);assert.deepEqual(second.items.map((r:any)=>r.data.title),['sort-a']);assert.equal(second.next_cursor,null);
  assert.equal((await req('POST','/v1/content/query',{...q,limit:1,after:first.next_cursor},null)).status,422);
 });
-test('Postgres full-text search finds published text only',async()=>{await entry('search-live',{title:'Postgres content architecture'});await publish('search-live');await entry('search-private',{title:'Postgres confidential draft'});const r=await ok('POST','/v1/content/query',{model:'page',search:'Postgres'},null);assert.deepEqual(r.items.map((e:any)=>e.entry_id),['search-live']);});
+test('Postgres full-text search finds published text only',async()=>{await entry('search-live',{title:'Postgres content architecture'});await publish('search-live');await entry('search-private',{title:'Postgres confidential draft'});const r=await ok('POST','/v1/content/query',{model:'page',search:'Postgres'},null);assert.deepEqual(r.items.map((e:any)=>e.id),['search-live']);});
 test('preview expansion pins the referenced route and content revision',async()=>{
  const session=await ok('POST','/v1/preview-sessions',{entry:'source',target:'site'});const code=new URL(session.launch_url).searchParams.get('code');const token=(await ok('POST','/v1/preview-exchanges',{code},null)).token;
- await ok('POST','/v1/entries/target/patch',{expected_revision:2,operations:[{op:'set',path:'/path',value:'/third-target'}]});await publish('target',3,2);
+ await ok('PATCH','/v1/entries/target',{expected_revision:2,operations:[{op:'set',path:'/path',value:'/third-target'}]});await publish('target',3,2);
  const result=await ok('POST','/v1/preview/query',{model:'page',where:{path:'/title',op:'eq',value:'Source'},expand:1},token);assert.equal(result.included.target.revision,2);assert.equal(result.links.source['/link'].href,'/new-target#intro');
 });
 test('Portable Text annotations participate in reference indexing',async()=>{
  const body=[{_type:'block',_key:'p1',style:'normal',children:[{_type:'span',_key:'s1',text:'Read more',marks:['link1']}],markDefs:[{_key:'link1',_type:'link',kind:'internal',entry:'target'}]}];await entry('rich',{title:'Rich content',body});await publish('rich');const r=await ok('POST','/v1/content/query',{model:'page',where:{path:'/title',op:'eq',value:'Rich content'}},null);assert.equal(r.links.rich['/body/0/markDefs/0'].href,'/third-target');
 });
-test('patches create exactly one validated revision and stale versions fail',async()=>{await entry('patch-entry',{title:'Original',blocks:[{_key:'a',text:'A'}]});const r=await ok('POST','/v1/entries/patch-entry/patch',{expected_revision:1,operations:[{op:'set',path:'/title',value:'New'},{op:'insert',path:'/blocks',value:{_key:'b',text:'B'},after:'a'}]});assert.equal(r.revision,2);assert.equal(r.data.blocks.length,2);assert.equal((await req('POST','/v1/entries/patch-entry/patch',{expected_revision:1,operations:[{op:'set',path:'/title',value:'Stale'}]})).status,409);});
+test('patches create exactly one validated revision and stale versions fail',async()=>{await entry('patch-entry',{title:'Original',blocks:[{_key:'a',text:'A'}]});const r=await ok('PATCH','/v1/entries/patch-entry',{expected_revision:1,operations:[{op:'set',path:'/title',value:'New'},{op:'insert',path:'/blocks',value:{_key:'b',text:'B'},after:'a'}]});assert.equal(r.revision,2);assert.equal(r.data.blocks.length,2);assert.equal((await req('PATCH','/v1/entries/patch-entry',{expected_revision:1,operations:[{op:'set',path:'/title',value:'Stale'}]})).status,409);});
 test('owner and field grants constrain queries, patches and legacy reads',async()=>{
  await entry('owned',{title:'Owned',price:123},writer);await entry('not-owned',{title:'Someone else'},other);
  await ok('PUT','/v1/credentials/writer/policy',{policy:{own_only:true,read_fields:['title'],write_fields:['title']}});
  assert.equal((await req('GET','/v1/entries/not-owned',undefined,writer)).status,403);
  const own=await ok('GET','/v1/entries/owned',undefined,writer);assert.equal(own.data.price,undefined);assert.equal(own.search_vector,undefined);
- await ok('POST','/v1/entries/owned/patch',{expected_revision:1,operations:[{op:'set',path:'/title',value:'Edited'}]},writer);
- assert.equal((await req('POST','/v1/entries/owned/patch',{expected_revision:2,operations:[{op:'set',path:'/price',value:0}]},writer)).status,403);
- const q=await ok('POST','/v1/query',{model:'page'},writer);assert.deepEqual(q.items.map((r:any)=>r.entry_id),['owned']);assert.equal(q.items[0].data.price,undefined);
+ await ok('PATCH','/v1/entries/owned',{expected_revision:1,operations:[{op:'set',path:'/title',value:'Edited'}]},writer);
+ assert.equal((await req('PATCH','/v1/entries/owned',{expected_revision:2,operations:[{op:'set',path:'/price',value:0}]},writer)).status,403);
+ const q=await ok('POST','/v1/query',{model:'page'},writer);assert.deepEqual(q.items.map((r:any)=>r.id),['owned']);assert.equal(q.items[0].data.price,undefined);
  assert.equal((await req('POST','/v1/query',{model:'page',where:{path:'/price',op:'gt',value:0}},writer)).status,403);
 });
 test('verified Supabase subjects require explicit grants and revocation takes effect',async()=>{
  assert.equal((await req('GET','/v1/me',undefined,'test.jwt.valid')).status,401);
  await ok('POST','/v1/identities',{id:'supabase-user',subject:'11111111-1111-4111-8111-111111111111',scopes:['content:read'],models:['page']});assert.equal((await ok('GET','/v1/me',undefined,'test.jwt.valid')).id,'supabase-user');
- assert.equal((await req('GET','/v1/me',undefined,'test.jwt.forged')).status,401);await ok('POST','/v1/credentials/supabase-user/revoke',{});assert.equal((await req('GET','/v1/me',undefined,'test.jwt.valid')).status,401);
+ assert.equal((await req('GET','/v1/me',undefined,'test.jwt.forged')).status,401);await ok('DELETE','/v1/credentials/supabase-user',{});assert.equal((await req('GET','/v1/me',undefined,'test.jwt.valid')).status,401);
 });
 test('locales reject fallback cycles and choose the closest published translation',async()=>{
  await ok('PUT','/v1/locales/en',{fallback:null});await ok('PUT','/v1/locales/fr',{fallback:'en'});
  assert.equal((await req('PUT','/v1/locales/en',{fallback:'fr'})).body.error.code,'locale_cycle');
  for(const locale of ['en','fr']){await entry('locale-'+locale,{title:'Translated '+locale});await ok('PUT',`/v1/entries/locale-${locale}/locale`,{locale,translation_key:'story-translations',expected_revision:1});}
- await publish('locale-en');let q=await ok('POST','/v1/content/query',{model:'page',locale:'fr',fallback:true},null);assert.deepEqual(q.items.map((r:any)=>r.entry_id),['locale-en']);
- await publish('locale-fr');q=await ok('POST','/v1/content/query',{model:'page',locale:'fr',fallback:true},null);assert.deepEqual(q.items.map((r:any)=>r.entry_id),['locale-fr']);assert.equal(q.total,1);
+ await publish('locale-en');let q=await ok('POST','/v1/content/query',{model:'page',locale:'fr',fallback:true},null);assert.deepEqual(q.items.map((r:any)=>r.id),['locale-en']);
+ await publish('locale-fr');q=await ok('POST','/v1/content/query',{model:'page',locale:'fr',fallback:true},null);assert.deepEqual(q.items.map((r:any)=>r.id),['locale-fr']);assert.equal(q.total,1);
  assert.equal((await req('PUT','/v1/entries/locale-fr/locale',{locale:'en',translation_key:'story-translations',expected_revision:1})).status,409);
 });
 test('archiving protects links, hides discovery, blocks edits and supports restoration',async()=>{
  await entry('archive-target',{title:'Archive target'});await entry('archive-source',{title:'Archive source',link:{_type:'link',kind:'internal',entry:'archive-target'}});
  assert.equal((await req('POST','/v1/entries/archive-target/archive',{expected_revision:1})).body.error.code,'referenced_entry');
  await ok('POST','/v1/entries/archive-source/archive',{expected_revision:1});await ok('POST','/v1/entries/archive-target/archive',{expected_revision:1});
- assert.equal((await req('POST','/v1/entries/archive-target/patch',{expected_revision:1,operations:[{op:'set',path:'/title',value:'No'}]})).body.error.code,'entry_archived');
+ assert.equal((await req('PATCH','/v1/entries/archive-target',{expected_revision:1,operations:[{op:'set',path:'/title',value:'No'}]})).body.error.code,'entry_archived');
  const q=await ok('POST','/v1/query',{model:'page',where:{path:'/title',op:'eq',value:'Archive target'}});assert.equal(q.total,0);
  await ok('POST','/v1/entries/archive-target/unarchive',{expected_revision:1});const history=await ok('GET','/v1/entries/archive-target/history');assert.equal(history.items.length,1);
 });
@@ -120,12 +120,12 @@ test('archived targets cannot be revived through changeset commits',async()=>{
 });
 test('reference expansion terminates cycles and filters inaccessible targets',async()=>{
  await entry('cycle-a',{title:'Cycle A'},writer);await entry('cycle-b',{title:'Cycle B',link:{_type:'link',kind:'internal',entry:'cycle-a'}},other);
- await ok('POST','/v1/entries/cycle-a/patch',{expected_revision:1,operations:[{op:'set',path:'/link',value:{_type:'link',kind:'internal',entry:'cycle-b'}}]});
+ await ok('PATCH','/v1/entries/cycle-a',{expected_revision:1,operations:[{op:'set',path:'/link',value:{_type:'link',kind:'internal',entry:'cycle-b'}}]});
  const all=await ok('POST','/v1/query',{model:'page',where:{path:'/title',op:'eq',value:'Cycle A'},expand:3});assert.deepEqual(Object.keys(all.included),['cycle-b']);
  const limited=await ok('POST','/v1/query',{model:'page',where:{path:'/title',op:'eq',value:'Cycle A'},expand:3},writer);assert.deepEqual(limited.included,{});
 });
 test('restricted patch tests cannot probe hidden field values',async()=>{
- assert.equal((await req('POST','/v1/entries/cycle-a/patch',{expected_revision:2,operations:[{op:'test',path:'/price',value:100}]},writer)).body.error.code,'field_forbidden');
+ assert.equal((await req('PATCH','/v1/entries/cycle-a',{expected_revision:2,operations:[{op:'test',path:'/price',value:100}]},writer)).body.error.code,'field_forbidden');
 });
 test('owner checks apply to normalized persisted changeset operations',async()=>{
  await ok('POST','/v1/changesets',{id:'foreign-cs',operations:[{action:'entry.replace',entry:'cycle-b',expected_revision:1,data:{title:'Leak'}}]});assert.equal((await req('GET','/v1/changesets/foreign-cs',undefined,writer)).status,403);

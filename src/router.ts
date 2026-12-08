@@ -4,7 +4,9 @@ import {
   authenticate,
   hash,
   permit,
+  resolveDeliveryCaller,
   resolveJwtSubject,
+  type DeliveryCaller,
   type IdentityVerifier,
   type Principal,
 } from './auth.js';
@@ -15,6 +17,15 @@ import { canonicalJson } from './utils.js';
 import { fields, object } from './validation.js';
 
 export type Row = Record<string, any>;
+export type WriteMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export const DELIVERY = 'delivery';
+
+const deliveryCallers = new WeakMap<Context, DeliveryCaller>();
+
+export function deliveryCaller(c: Context): DeliveryCaller {
+  return deliveryCallers.get(c) ?? { kind: 'anonymous' };
+}
 export type Operation = (tx: Sql, body: Row, actor: Principal, c: Context) => Promise<unknown>;
 
 export type WriteExternalHandlers<TPrepared, TExternal> = {
@@ -54,7 +65,7 @@ export type RouteKit = {
     idempotent?: boolean,
   ): void;
   write(
-    method: 'POST' | 'PUT',
+    method: WriteMethod,
     path: string,
     scope: string,
     summary: string,
@@ -64,7 +75,7 @@ export type RouteKit = {
     idempotent?: boolean,
   ): void;
   writeWithExternal<TPrepared, TExternal>(
-    method: 'POST' | 'PUT',
+    method: WriteMethod,
     path: string,
     scope: string,
     summary: string,
@@ -96,48 +107,54 @@ export type RouteKit = {
   ): void;
 };
 
-// Preserve canonical OpenAPI path order so `npm run spec` produces zero drift against openapi.json.
+// Stable OpenAPI path order so `npm run spec` output only drifts when the API changes.
 const CANONICAL_PATH_ORDER = [
   '/v1/content-version',
   '/v1/observability',
   '/v1/maintenance/retention',
   '/v1/me',
   '/v1/models',
-  '/v1/models/{id}/versions/{version}',
-  '/v1/entries',
-  '/v1/content',
+  '/v1/models/{id}',
   '/v1/models/{id}/versions',
+  '/v1/models/{id}/versions/{version}',
+  '/v1/models/types',
+  '/v1/models/{id}/contract',
+  '/v1/entries',
   '/v1/entries/{id}',
   '/v1/entries/{id}/revisions/{revision}',
+  '/v1/entries/{id}/diff',
   '/v1/entries/{id}/restore',
   '/v1/entries/{id}/publish',
+  '/v1/entries/{id}/unpublish',
+  '/v1/singletons/{model}',
+  '/v1/content',
   '/v1/content/{id}',
+  '/v1/content/singletons/{model}',
   '/v1/preview-targets',
   '/v1/preview-sessions',
+  '/v1/preview-sessions/{id}',
   '/v1/preview-exchanges',
   '/v1/preview/content/{id}',
-  '/v1/preview-sessions/{id}/revoke',
   '/v1/changesets',
   '/v1/changesets/{id}',
-  '/v1/changesets/{id}/diff',
-  '/v1/changesets/{id}/validate',
+  '/v1/changesets/{id}/review',
   '/v1/changesets/{id}/commit',
+  '/v1/changesets/{id}/reject',
   '/v1/releases',
   '/v1/releases/{id}',
+  '/v1/releases/{id}/review',
   '/v1/releases/{id}/publish',
   '/v1/releases/{id}/schedule',
-  '/v1/releases/{id}/schedule/cancel',
   '/v1/release-schedules',
-  '/v1/releases/{id}/review',
   '/v1/agent/context',
-  '/v1/changesets/{id}/review',
   '/v1/content/query',
   '/v1/query',
   '/v1/preview/query',
   '/v1/content/resolve',
   '/v1/preview/resolve',
-  '/v1/entries/{id}/patch',
   '/v1/identities',
+  '/v1/credentials',
+  '/v1/credentials/{id}',
   '/v1/credentials/{id}/policy',
   '/v1/preview/context',
   '/v1/preview/version',
@@ -152,20 +169,15 @@ const CANONICAL_PATH_ORDER = [
   '/v1/migrations/propose',
   '/v1/environment/export',
   '/v1/environment/import',
-  '/v1/models/types',
-  '/v1/models/{id}/contract',
+  '/v1/asset-families',
   '/v1/asset-families/{id}',
   '/v1/assets/{id}/usage',
   '/v1/assets/{id}/duplicates',
-  '/v1/assets/{id}/abandon',
   '/v1/maintenance/assets',
   '/v1/components',
   '/v1/entries/{id}/references',
-  '/v1/credentials',
-  '/v1/credentials/{id}/revoke',
   '/v1/policy',
   '/v1/releases/{id}/approve',
-  '/v1/releases/{id}/approval/revoke',
   '/v1/releases/{id}/approval',
   '/v1/assets',
   '/v1/assets/{id}',
@@ -175,18 +187,29 @@ const CANONICAL_PATH_ORDER = [
   '/v1/content/assets/{id}/url',
   '/v1/preview/assets/{id}/url',
   '/v1/webhooks',
-  '/v1/webhooks/{id}/disable',
+  '/v1/webhooks/{id}',
   '/v1/events',
   '/v1/webhooks/{id}/deliveries',
   '/v1/webhooks/{id}/retry',
   '/v1/release-expirations',
   '/v1/releases/{id}/unpublish',
   '/v1/releases/{id}/expiration',
-  '/v1/releases/{id}/expiration/cancel',
 ];
 
 async function parseJsonBody(c: Context, properties: Row, required?: string[]): Promise<Row> {
   const mediaType = c.req.header('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
+  const contentLength = c.req.header('Content-Length');
+  if (
+    c.req.method === 'DELETE' &&
+    mediaType === undefined &&
+    (!contentLength || contentLength === '0')
+  ) {
+    const missing = (required ?? Object.keys(properties))[0];
+    if (missing) {
+      throw new ApiError(422, 'missing_field', `Missing ${missing}`);
+    }
+    return {};
+  }
   if (mediaType !== 'application/json') {
     throw new ApiError(415, 'unsupported_media_type', 'Send application/json');
   }
@@ -273,6 +296,13 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
     required?: string[],
     idempotent = false,
   ) {
+    if (scope === DELIVERY) {
+      document(method, path, summary, undefined, properties, required, idempotent);
+      const operation = paths[path.replace(/:([a-z_]+)/g, '{$1}')][method.toLowerCase()];
+      operation.security = [{}, { managementToken: [] }, { supabaseAuth: [] }];
+      operation['x-delivery'] = true;
+      return;
+    }
     const openPath = path.replace(/:([a-z_]+)/g, '{$1}');
     const parameters: any[] = [...path.matchAll(/:([a-z_]+)/g)].map(m => ({
       name: m[1],
@@ -295,10 +325,10 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
         ? { security: [{ managementToken: [] }], 'x-required-scope': scope }
         : { security: [] }),
       parameters,
-      ...(properties
+      ...(properties && !(method === 'DELETE' && Object.keys(properties).length === 0)
         ? {
             requestBody: {
-              required: true,
+              required: method !== 'DELETE' || (required ?? Object.keys(properties)).length > 0,
               content: {
                 'application/json': {
                   schema: {
@@ -326,7 +356,7 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
   }
 
   function write(
-    method: 'POST' | 'PUT',
+    method: WriteMethod,
     path: string,
     scope: string,
     summary: string,
@@ -368,7 +398,7 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
   }
 
   function writeWithExternal<TPrepared, TExternal>(
-    method: 'POST' | 'PUT',
+    method: WriteMethod,
     path: string,
     scope: string,
     summary: string,
@@ -446,6 +476,43 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
     });
   }
 
+  /** Verify any JWT before the read transaction opens; never call out to Auth inside it. */
+  async function preAuthorize(c: Context, scope: string | undefined) {
+    const authHeader = c.req.header('Authorization');
+    const verifiedSubject =
+      scope && authHeader !== undefined
+        ? await resolveJwtSubject(authHeader, options.verifyIdentity)
+        : null;
+    return { authHeader, verifiedSubject };
+  }
+
+  async function authorizeRead(
+    tx: Sql,
+    c: Context,
+    scope: string | undefined,
+    path: string,
+    body: Row,
+    auth: { authHeader: string | undefined; verifiedSubject: string | null },
+  ): Promise<Principal | undefined> {
+    if (scope === DELIVERY) {
+      const caller = await resolveDeliveryCaller(tx, auth.authHeader, auth.verifiedSubject);
+      deliveryCallers.set(c, caller);
+      return caller.kind === 'management' ? caller.principal : undefined;
+    }
+    if (!scope) {
+      return undefined;
+    }
+    return authorizeActor(
+      tx,
+      auth.authHeader,
+      auth.verifiedSubject,
+      scope,
+      path,
+      c.req.param('id'),
+      body,
+    );
+  }
+
   function read(
     path: string,
     scope: string | undefined,
@@ -454,22 +521,9 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
   ) {
     document('GET', path, summary, scope);
     app.get(path, async c => {
-      const authHeader = c.req.header('Authorization');
-      const verifiedSubject = scope
-        ? await resolveJwtSubject(authHeader, options.verifyIdentity)
-        : undefined;
+      const auth = await preAuthorize(c, scope);
       const result = await runRead(async tx => {
-        const actor = scope
-          ? await authorizeActor(
-              tx,
-              authHeader,
-              verifiedSubject,
-              scope,
-              path,
-              c.req.param('id'),
-              {},
-            )
-          : undefined;
+        const actor = await authorizeRead(tx, c, scope, path, {}, auth);
         const value = await fn(tx, c, actor);
         return actor ? redactResult(value, actor) : value;
       });
@@ -486,22 +540,9 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
   ) {
     document('GET', path, summary, scope);
     app.get(path, async c => {
-      const authHeader = c.req.header('Authorization');
-      const verifiedSubject = scope
-        ? await resolveJwtSubject(authHeader, options.verifyIdentity)
-        : undefined;
+      const auth = await preAuthorize(c, scope);
       const stage = await runRead(async tx => {
-        const actor = scope
-          ? await authorizeActor(
-              tx,
-              authHeader,
-              verifiedSubject,
-              scope,
-              path,
-              c.req.param('id'),
-              {},
-            )
-          : undefined;
+        const actor = await authorizeRead(tx, c, scope, path, {}, auth);
         const prepared = await prepare(tx, c, actor);
         return { actor, prepared };
       });
@@ -526,22 +567,9 @@ export function createRouter(app: Hono, db: Database, options: RouterOptions = {
     }
     app.post(path, async c => {
       const body = await parseJsonBody(c, properties, required);
-      const authHeader = c.req.header('Authorization');
-      const verifiedSubject = scope
-        ? await resolveJwtSubject(authHeader, options.verifyIdentity)
-        : undefined;
+      const auth = await preAuthorize(c, scope);
       const result = await runRead(async tx => {
-        const actor = scope
-          ? await authorizeActor(
-              tx,
-              authHeader,
-              verifiedSubject,
-              scope,
-              path,
-              c.req.param('id'),
-              body,
-            )
-          : undefined;
+        const actor = await authorizeRead(tx, c, scope, path, body, auth);
         const value = await fn(tx, body, c, actor);
         return actor ? redactResult(value, actor) : value;
       });

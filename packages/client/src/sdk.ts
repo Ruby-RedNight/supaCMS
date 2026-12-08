@@ -1,11 +1,12 @@
 import type { paths } from './generated-api.js';
 export type { paths, components, operations } from './generated-api.js';
-type Method = 'get'|'post'|'put';
+type Method = 'get'|'post'|'put'|'patch'|'delete';
 type MethodFor<P extends keyof paths> = { [M in Method]: paths[P][M] extends undefined ? never : M }[Method];
-type Payload<O> = O extends { requestBody: { content: { 'application/json': infer B } } } ? { body:B } : { body?:never };
-type Parameters<O> = O extends { parameters: { path: infer P } } ? { path:P } : { path?:never };
-type Query<O> = O extends { parameters: { query?: infer Q } } ? { query?:Q } : { query?:never };
-type Idempotency<O> = O extends { parameters: { header: { 'Idempotency-Key':string } } } ? { idempotencyKey:string } : { idempotencyKey?:string };
+// Tuple-wrapped (non-distributive) helpers: unwrapping them makes request() fail with TS2590 once DELETE routes exist.
+type Payload<O> = [O] extends [{ requestBody: { content: { 'application/json': infer B } } }] ? { body:B } : { body?:never };
+type Parameters<O> = [O] extends [{ parameters: { path: infer P } }] ? { path:P } : { path?:never };
+type Query<O> = [O] extends [{ parameters: { query?: infer Q } }] ? { query?:Q } : { query?:never };
+type Idempotency<O> = [O] extends [{ parameters: { header: { 'Idempotency-Key':string } } }] ? { idempotencyKey:string } : { idempotencyKey?:string };
 type Options<O> = Payload<O> & Parameters<O> & Query<O> & Idempotency<O> & { token?:string|null; signal?:AbortSignal };
 type Result<O> = O extends { responses: { 200: { content: { 'application/json':infer R } } } } ? R : unknown;
 export class CMSApiError extends Error {
@@ -13,7 +14,7 @@ export class CMSApiError extends Error {
 }
 export type ReadOptions = { signal?: AbortSignal };
 export function createClient(options: { url: string; token?: string; fetch?: typeof fetch }) { return new SupaCMS(options.url, options.token, options.fetch); }
-export type Entry<T extends Record<string, unknown> = Record<string, unknown>> = Omit<components['schemas']['Revision'], 'data'> & { data: T };
+export type Entry<T extends Record<string, unknown> = Record<string, unknown>> = Omit<components['schemas']['Entry'], 'data'> & { data: T };
 import type { components } from './generated-api.js';
 export type RawOptions = { path?:Record<string,string>; query?:Record<string,unknown>; body?:unknown; idempotencyKey?:string; token?:string|null; signal?:AbortSignal };
 /** Server-side management client. Use no token for public delivery, and a preview
@@ -27,8 +28,12 @@ export class SupaCMS {
   request<P extends keyof paths,M extends MethodFor<P>>(method:M,path:P,options:Options<paths[P][M]>):Promise<Result<paths[P][M]>> {
     return this.raw(method,path,options as RawOptions) as Promise<Result<paths[P][M]>>;
   }
-  /** Public delivery never inherits this client's management credential. */
-  content(): ContentClient { return new ContentClient(this); }
+  /** Published delivery. Anonymous by default: it never inherits this client's management
+   * credential. Pass a Supabase user JWT explicitly to read authenticated-delivery models. */
+  content(options: { token?: string } = {}): ContentClient {
+    if (options.token !== undefined && !options.token.trim()) throw new Error('Delivery token must be non-empty');
+    return new ContentClient(this, undefined, options.token);
+  }
   /** Bind a read-only preview perspective once, on your application server. */
   preview(token: string): ContentClient {
     if (!token.trim()) throw new Error('Preview token is required');
@@ -70,16 +75,24 @@ export type WatchOptions = { signal: AbortSignal; intervalMs?: number; entries?:
 
 /** The same data loader can consume public or preview content. Failures never fall back to public. */
 export class ContentClient {
-  constructor(private cms: SupaCMS, private previewToken?: string) {}
+  constructor(private cms: SupaCMS, private previewToken?: string, private deliveryToken?: string) {}
   get cacheScope(): string { return this.cms.baseUrl.href; }
   get isPreview(): boolean { return this.previewToken !== undefined; }
+  /** Published reads made with an explicit caller credential; never share them publicly. */
+  get isAuthenticated(): boolean { return this.previewToken === undefined && this.deliveryToken !== undefined; }
   private get prefix() { return this.previewToken ? '/v1/preview' : '/v1/content'; }
-  private get token() { return this.previewToken ?? null; }
+  private get token() { return this.previewToken ?? this.deliveryToken ?? null; }
   get<T extends Record<string, unknown> = Record<string, unknown>>(id: string, options: ReadOptions = {}) {
     return this.cms.raw('get', this.previewToken ? '/v1/preview/content/{id}' : '/v1/content/{id}', { path: { id }, token: this.token, signal: options.signal }) as Promise<Entry<T>>;
   }
   query<T extends Record<string, unknown> = Record<string, unknown>>(body: ContentQuery, options: ReadOptions = {}) {
     return this.cms.raw('post', `${this.prefix}/query`, { body, token: this.token, signal: options.signal }) as Promise<Omit<components['schemas']['Query'], 'items'> & {items: Entry<T>[]}>;
+  }
+  async singleton<T extends Record<string, unknown> = Record<string, unknown>>(model: string, options: ReadOptions = {}): Promise<Entry<T>> {
+    if (!this.previewToken) return this.cms.raw('get', '/v1/content/singletons/{model}', { path: { model }, token: this.token, signal: options.signal });
+    const page = await this.query<T>({ model, limit: 1 }, options);
+    if (!page.items[0]) throw new CMSApiError(404, 'not_found', 'Singleton entry not found');
+    return page.items[0];
   }
   resolve(path: string, options: ReadOptions = {}) {
     return this.cms.raw('post', `${this.prefix}/resolve`, { body: { path }, token: this.token, signal: options.signal }) as Promise<import('./generated-api.js').components['schemas']['Resolved']>;

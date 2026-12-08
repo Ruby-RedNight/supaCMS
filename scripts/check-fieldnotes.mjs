@@ -11,7 +11,7 @@ await page('/journal/the-quiet-craft?_preview=1',null,401);
 for(const a of ['identity','auth','mcp','permission','schema','types','components','policy','observability','events','webhooks','audit','version','schedules'])await action(a);
 await action('query',{query:{model:'fn-story',limit:2},perspective:'published'});
 await action('locale',{locale:'fr'});
-const draft=await action('new');entry=draft.entry_id;
+const draft=await action('new');entry=draft.id;
 const saved=await action('save',{expected_revision:draft.revision,data:{title:'  Integration fieldnote  ',summary:'A real draft for integration checks.'}});assert.equal(saved.data.title,'Integration fieldnote');
 async function session(mode){const p=await action('preview',{mode});const r=await fetch(p.launch_url,{redirect:'manual'});assert.equal(r.status,303);assert.match(r.headers.get('set-cookie'),/HttpOnly/);return r.headers.get('set-cookie').split(';')[0];}
 const live=await session('live'),frozen=await session('snapshot');
@@ -30,8 +30,8 @@ await action('schedule',{release,scheduled_for:new Date(Date.now()+3600000).toIS
 assert.match(await page(saved.data.route),/Changed live fieldnote/);
 await action('expiration',{release,scheduled_for:new Date(Date.now()+3600000).toISOString()});await action('cancel-expiration',{release});
 const scratch=await action('scratch');
-await action('archive',{entry:scratch.entry_id});await action('archives');await action('unarchive',{entry:scratch.entry_id});
-const migration=await action('migrate',{entry:scratch.entry_id});await action('review-change',{changeset:migration.id});await action('commit-change',{changeset:migration.id});
+await action('archive',{entry:scratch.id});await action('archives');await action('unarchive',{entry:scratch.id});
+const migration=await action('migrate',{entry:scratch.id});await action('review-change',{changeset:migration.id});await action('commit-change',{changeset:migration.id});
 await action('export');const imported=await action('import');await action('review-change',{changeset:imported.id});
 await action('unpublish',{release});await page(saved.data.route,null,404);
 const exit=await fetch(origin+'/api/preview/exit',{method:'POST',headers:{origin,cookie:live},redirect:'manual'});assert.equal(exit.status,303);assert.match(exit.headers.get('set-cookie'),/Max-Age=0/);

@@ -1,6 +1,6 @@
 {
   "name": "supacms",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,8 +10,12 @@
   },
   "scripts": {
     "dev": "node --import tsx src/server.ts",
+    "dev:supabase": "node --import tsx scripts/dev-supabase.ts",
     "demo": "node --import tsx scripts/demo.ts",
     "migrate": "node --import tsx scripts/migrate.ts",
+    "supabase:init": "node --import tsx scripts/init-supabase.ts",
+    "edge:build": "node --import tsx scripts/build-edge.ts",
+    "edge:check": "node --import tsx scripts/build-edge.ts --check",
     "token": "node --import tsx scripts/token.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
@@ -63,6 +67,7 @@
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.4.1",
     "@types/pg": "^8.23.1",
+    "esbuild": "0.28.2",
     "prettier": "^3.10.2",
     "supabase": "^2.117.0",
     "typescript": "^5.9.3"

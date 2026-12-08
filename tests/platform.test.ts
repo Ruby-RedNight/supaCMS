@@ -66,22 +66,22 @@ test('references reject missing and wrong-model targets before a revision is sav
  for(const author of ['missing','wrong-reference'])assert.equal((await req('POST','/v1/entries',{id:'invalid-ref',model:'article',data:{author}})).status,422);
  assert.equal((await req('GET','/v1/entries/invalid-ref')).status,404);
  await entry('valid-ref','article',{author:'real-author'});
- assert.deepEqual((await ok('GET','/v1/entries/valid-ref/references')).outgoing,[{path:'/author',target_id:'real-author'}]);
+ assert.deepEqual((await ok('GET','/v1/entries/valid-ref/references')).outgoing,[{path:'/author',entry:'real-author'}]);
 });
 test('references cannot go live with unpublished targets but can publish together',async()=>{
  assert.equal((await req('POST','/v1/entries/valid-ref/publish',{revision:1,expected_published_revision:null})).status,422);
  await release('reference-launch',['valid-ref','real-author']);await ok('POST','/v1/releases/reference-launch/publish',{});
- assert.deepEqual((await ok('GET','/v1/entries/real-author/references')).incoming,[{entry_id:'valid-ref',path:'/author'}]);
+ assert.deepEqual((await ok('GET','/v1/entries/real-author/references')).incoming,[{entry:'valid-ref',path:'/author'}]);
 });
 test('forward references in an atomic changeset validate and commit successfully',async()=>{
  await ok('POST','/v1/changesets',{id:'forward-ref',operations:[{action:'entry.create',entry:'forward-article',model:'article',data:{author:'forward-author'}},{action:'entry.create',entry:'forward-author',model:'author',data:{title:'Created together'}}]});
- assert.equal((await ok('POST','/v1/changesets/forward-ref/validate',{})).valid,true);
+ assert.equal((await ok('GET','/v1/changesets/forward-ref/review')).valid,true);
  await ok('POST','/v1/changesets/forward-ref/commit',{});
- assert.equal((await ok('GET','/v1/entries/forward-article/references')).outgoing[0].target_id,'forward-author');
+ assert.equal((await ok('GET','/v1/entries/forward-article/references')).outgoing[0].entry,'forward-author');
 });
 test('failed reference validation leaves every changeset operation unapplied',async()=>{
  await ok('POST','/v1/changesets',{id:'bad-ref-batch',operations:[{action:'entry.create',entry:'ref-rollback',model:'page',data:{title:'Cannot persist'}},{action:'entry.create',entry:'missing-author-article',model:'article',data:{author:'no-such-author'}}]});
- assert.equal((await ok('POST','/v1/changesets/bad-ref-batch/validate',{})).valid,false);
+ assert.equal((await ok('GET','/v1/changesets/bad-ref-batch/review')).valid,false);
  assert.equal((await req('POST','/v1/changesets/bad-ref-batch/commit',{})).status,422);
  assert.equal((await req('GET','/v1/entries/ref-rollback')).status,404);
 });
@@ -92,8 +92,8 @@ test('conditional and dependent reference annotations cannot bypass link validat
 });
 test('model grants filter lists and forbid direct cross-model access',async()=>{
  await entry('private-author','author');
- assert.deepEqual((await ok('GET','/v1/models',undefined,limited)).items.map((m:any)=>m.model_id),['page']);
- assert.ok((await ok('GET','/v1/entries',undefined,limited)).items.every((e:any)=>e.model_id==='page'));
+ assert.deepEqual((await ok('GET','/v1/models',undefined,limited)).items.map((m:any)=>m.id),['page']);
+ assert.ok((await ok('GET','/v1/entries',undefined,limited)).items.every((e:any)=>e.model==='page'));
  for(const [method,path,body] of [['GET','/v1/entries/private-author',undefined],['PUT','/v1/entries/private-author',{expected_revision:1,data:{title:'Forbidden'}}],['POST','/v1/entries',{id:'scope-bypass',model:'author',data:{title:'Forbidden'}}]] as const)assert.equal((await req(method,path,body,limited)).status,403);
  assert.equal((await req('GET','/v1/components',undefined,limited)).status,403);
 });
@@ -116,7 +116,7 @@ test('credential API issues model grants, refuses invalid grants, and revokes im
  assert.equal((await req('GET','/v1/entries/private-author',undefined,credential.token)).status,403);
  for(const grants of [[],['unknown'],'admin',null])assert.equal((await req('POST','/v1/credentials',{id:`bad-grants-${++sequence}`,scopes:grants})).status,422);
  assert.equal((await req('POST','/v1/credentials',{id:'scoped-admin',scopes:['admin'],models:['page']})).status,422);
- await ok('POST','/v1/credentials/new-agent/revoke',{});
+ await ok('DELETE','/v1/credentials/new-agent',{});
  assert.equal((await req('GET','/v1/me',undefined,credential.token)).status,401);
  assert.equal((await req('POST','/v1/credentials',{id:'writer-created',scopes:['admin']},writer)).status,403);
 });
@@ -138,9 +138,9 @@ test('revoked approvals and revoked reviewer credentials block publication',asyn
  const p=await ok('GET','/v1/policy');await ok('PUT','/v1/policy',{require_approval:true,expected_version:p.version});
  try{
   await entry('revoke-review');await release('revoke-review');await ok('POST','/v1/releases/revoke-review/approve',{},reviewer);
-  await ok('POST','/v1/releases/revoke-review/approval/revoke',{},reviewer);
+  await ok('DELETE','/v1/releases/revoke-review/approval',{},reviewer);
   assert.equal((await req('POST','/v1/releases/revoke-review/publish',{})).status,409);
-  const temp=await issueToken(db,'temp-reviewer',['content:approve']);await ok('POST','/v1/releases/revoke-review/approve',{},temp);await ok('POST','/v1/credentials/temp-reviewer/revoke',{});
+  const temp=await issueToken(db,'temp-reviewer',['content:approve']);await ok('POST','/v1/releases/revoke-review/approve',{},temp);await ok('DELETE','/v1/credentials/temp-reviewer',{});
   assert.equal((await req('POST','/v1/releases/revoke-review/publish',{})).status,409);
  }finally{const p=await ok('GET','/v1/policy');await ok('PUT','/v1/policy',{require_approval:false,expected_version:p.version});}
 });
@@ -148,7 +148,7 @@ test('scheduled publication rechecks approval at execution',async()=>{
  await entry('scheduled-review');await release('scheduled-review');await ok('POST','/v1/releases/scheduled-review/approve',{},reviewer);await ok('POST','/v1/releases/scheduled-review/schedule',{scheduled_for:future(),expected_version:0});
  const p=await ok('GET','/v1/policy');await ok('PUT','/v1/policy',{require_approval:true,expected_version:p.version});
  try{
-  await ok('POST','/v1/releases/scheduled-review/approval/revoke',{},reviewer);
+  await ok('DELETE','/v1/releases/scheduled-review/approval',{},reviewer);
   await db.query("UPDATE cms.release_schedules SET scheduled_for=now()-interval '1 second',next_attempt_at=now()-interval '1 second' WHERE release_id='scheduled-review'");
   const result=await processDueRelease(db);assert.equal(result?.status,'failed');assert.equal(result?.last_error.code,'approval_required');
  }finally{const p=await ok('GET','/v1/policy');await ok('PUT','/v1/policy',{require_approval:false,expected_version:p.version});}
@@ -191,7 +191,7 @@ test('preview image signing honors session scope and revocation',async()=>{
  const code=new URL(preview.launch_url).searchParams.get('code'),session=await ok('POST','/v1/preview-exchanges',{code});
  assert.equal((await req('GET','/v1/preview/assets/private-image/url',undefined,session.token)).status,200);
  assert.equal((await req('GET','/v1/preview/assets/outside-image/url',undefined,session.token)).status,404);
- await ok('POST',`/v1/preview-sessions/${preview.id}/revoke`,{});
+ await ok('DELETE',`/v1/preview-sessions/${preview.id}`,{});
  assert.equal((await req('GET','/v1/preview/assets/private-image/url',undefined,session.token)).status,401);
 });
 test('signed webhooks create durable events once and deliver with verifiable signatures',async()=>{
@@ -202,7 +202,7 @@ test('signed webhooks create durable events once and deliver with verifiable sig
  const calls:any[]=[];const result=await deliverOne(db,key,['hooks.example.com'],async(url,body,headers)=>{calls.push({url,body,headers});assert.equal(verifySignature(body,hook.secret,headers['X-SupaCMS-Signature']),true);return 204;});
  assert.equal(result?.state,'delivered');assert.equal(calls.length,1);assert.equal(await deliverOne(db,key,['hooks.example.com'],async()=>{throw Error('Unexpected second delivery');}),null);
  assert.equal((await ok('GET','/v1/webhooks/success-hook/deliveries')).items[0].state,'delivered');
- await ok('POST','/v1/webhooks/success-hook/disable',{});
+ await ok('DELETE','/v1/webhooks/success-hook',{});
 });
 test('webhook retries back off, preserve event IDs and stop after eight attempts',async()=>{
  await ok('POST','/v1/webhooks',{id:'retry-hook',url:'https://hooks.example.com/events',topics:['release.publish']});await published('retry-publication');
@@ -213,17 +213,17 @@ test('webhook retries back off, preserve event IDs and stop after eight attempts
   assert.equal(await deliverOne(db,key,['hooks.example.com'],async()=>204),null);
  }
  assert.equal(new Set(ids).size,1);assert.equal((await ok('POST','/v1/webhooks/retry-hook/retry',{})).requeued,1);
- assert.equal((await deliverOne(db,key,['hooks.example.com'],async()=>204))?.state,'delivered');await ok('POST','/v1/webhooks/retry-hook/disable',{});
+ assert.equal((await deliverOne(db,key,['hooks.example.com'],async()=>204))?.state,'delivered');await ok('DELETE','/v1/webhooks/retry-hook',{});
 });
 test('delivery leases prevent concurrent workers from sending the same pending event',async()=>{
  await ok('POST','/v1/webhooks',{id:'lease-hook',url:'https://hooks.example.com/events',topics:['release.publish']});await published('lease-publication');let calls=0;
  const result=await Promise.all([1,2].map(()=>deliverOne(db,key,['hooks.example.com'],async()=>{calls++;await new Promise(r=>setTimeout(r,20));return 200;})));
- assert.equal(calls,1);assert.equal(result.filter(Boolean).length,1);await ok('POST','/v1/webhooks/lease-hook/disable',{});
+ assert.equal(calls,1);assert.equal(result.filter(Boolean).length,1);await ok('DELETE','/v1/webhooks/lease-hook',{});
 });
 test('a crashed delivery lease can be reclaimed and disabled hooks do not send',async()=>{
  await ok('POST','/v1/webhooks',{id:'crash-hook',url:'https://hooks.example.com/events',topics:['release.publish']});await published('crash-publication');
  await db.query("UPDATE cms.deliveries SET lease_token='old',lease_until=now()-interval '1 second' WHERE webhook_id='crash-hook'");assert.equal((await deliverOne(db,key,['hooks.example.com'],async()=>204))?.state,'delivered');
- await published('disabled-publication');await ok('POST','/v1/webhooks/crash-hook/disable',{});
+ await published('disabled-publication');await ok('DELETE','/v1/webhooks/crash-hook',{});
  assert.equal(await deliverOne(db,key,['hooks.example.com'],async()=>{throw Error('Disabled should not send');}),null);
 });
 test('events and delivery status paginate without leaking signing secrets',async()=>{
@@ -254,8 +254,8 @@ test('unpublishing refuses to break incoming published references',async()=>{
 test('expiration rescheduling and cancellation use version checks',async()=>{
  await published('expire-cancel');await expire('expire-cancel');assert.equal((await req('POST','/v1/releases/expire-cancel/expiration',{scheduled_for:future(),expected_version:0})).status,409);
  assert.equal((await ok('POST','/v1/releases/expire-cancel/expiration',{scheduled_for:future(),expected_version:1})).version,2);
- assert.equal((await req('POST','/v1/releases/expire-cancel/expiration/cancel',{expected_version:1})).status,409);
- assert.equal((await ok('POST','/v1/releases/expire-cancel/expiration/cancel',{expected_version:2})).status,'cancelled');await due('expire-cancel');assert.equal(await processExpiration(db),null);
+ assert.equal((await req('DELETE','/v1/releases/expire-cancel/expiration',{expected_version:1})).status,409);
+ assert.equal((await ok('DELETE','/v1/releases/expire-cancel/expiration',{expected_version:2})).status,'cancelled');await due('expire-cancel');assert.equal(await processExpiration(db),null);
 });
 test('expiration must follow scheduled publication in both scheduling directions',async()=>{
  await entry('window');await release('window');const start=Date.now()+3600000,end=new Date(start+3600000).toISOString();
@@ -265,7 +265,7 @@ test('expiration must follow scheduled publication in both scheduling directions
  assert.equal((await req('POST','/v1/releases/window/schedule',{scheduled_for:end,expected_version:1})).status,422);
 });
 test('revoked expiration authority prevents automatic removal',async()=>{
- await published('expire-revoked');const token=await issueToken(db,'expiring-publisher',['content:publish']);await expire('expire-revoked',token);await ok('POST','/v1/credentials/expiring-publisher/revoke',{});await due('expire-revoked');
+ await published('expire-revoked');const token=await issueToken(db,'expiring-publisher',['content:publish']);await expire('expire-revoked',token);await ok('DELETE','/v1/credentials/expiring-publisher',{});await due('expire-revoked');
  assert.equal((await processExpiration(db))?.last_error.code,'publication_authority_revoked');assert.equal((await req('GET','/v1/content/expire-revoked')).status,200);
 });
 test('expiration never removes content for a release that never published',async()=>{

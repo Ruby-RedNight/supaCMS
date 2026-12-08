@@ -4,6 +4,10 @@ import type { Sql } from './db.js';
 import { requireValue, ApiError } from './errors.js';
 import { object, validateData } from './validation.js';
 import { validateLinks, storeLinks } from './structure.js';
+import type { Principal } from './auth.js';
+import { readable } from './policies.js';
+import { routeRedactor } from './query.js';
+import { toEntry } from './shapes.js';
 
 export async function audit(
   tx: Sql,
@@ -30,6 +34,26 @@ export async function revision(tx: Sql, entry: string, rev: number) {
     'SELECT entry_id,revision,model_id,model_version,data,actor,created_at FROM cms.revisions WHERE entry_id=$1 AND revision=$2',
     [entry, rev],
   );
+}
+
+export async function managementEntry(
+  tx: Sql,
+  entryId: string,
+  rev?: number,
+  actor?: Principal,
+): Promise<Record<string, any>> {
+  const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1', [entryId]);
+  const row = await one(
+    tx,
+    `SELECT r.entry_id,r.revision,r.model_id,r.model_version,r.data,r.actor,r.created_at,rt.path AS route_path
+     FROM cms.revisions r
+     LEFT JOIN cms.revision_routes rt ON rt.entry_id=r.entry_id AND rt.revision=r.revision
+     WHERE r.entry_id=$1 AND r.revision=$2`,
+    [entryId, rev ?? entry.draft_revision],
+  );
+  const data = readable(actor, row.data);
+  const urlFor = await routeRedactor(tx, actor, [row as any]);
+  return toEntry({ ...row, data }, entry, urlFor(row, data), 'management');
 }
 
 export async function save(tx: Sql, entry: Record<string, any>, data: unknown, actor: string) {

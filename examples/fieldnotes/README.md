@@ -61,7 +61,7 @@ import {mountPreviewDock} from 'your-path-to/supacms/src/preview-dock';
 const dispose = mountPreviewDock({
   endpoint: '/api/preview',
   context, // server-read preview context; never a bearer token
-  entries: [entry.entry_id, author.entry_id],
+  entries: [entry.id, author.id],
   // Optional: refresh: () => yourRouter.refresh()
 });
 ```

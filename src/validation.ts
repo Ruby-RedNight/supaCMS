@@ -11,7 +11,13 @@ const FORBIDDEN_KEYWORDS = new Set([
   '$dynamicRef',
   '$recursiveRef',
 ]);
-const CMS_MARKER_KEYWORDS = ['x-cms-link', 'x-cms-richtext', 'x-cms-path', 'x-cms-keyed'] as const;
+const CMS_MARKER_KEYWORDS = [
+  'x-cms-link',
+  'x-cms-richtext',
+  'x-cms-path',
+  'x-cms-keyed',
+  'x-cms-ui',
+] as const;
 
 const schemaCache = new Map<string, SchemaValidator>();
 let cacheHits = 0;

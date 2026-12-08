@@ -16,9 +16,9 @@ export interface Database extends Sql {
   close(): Promise<void>;
 }
 
-function parsePoolMax(raw = process.env.DATABASE_POOL_MAX): number {
+export function parsePoolMax(raw = process.env.DATABASE_POOL_MAX, fallback = 10): number {
   if (raw === undefined || raw.trim() === '') {
-    return 10;
+    return fallback;
   }
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 1 || value > 100) {
@@ -27,7 +27,11 @@ function parsePoolMax(raw = process.env.DATABASE_POOL_MAX): number {
   return value;
 }
 
-export async function connect(url?: string, directory?: string): Promise<Database> {
+export async function connect(
+  url?: string,
+  directory?: string,
+  options: { poolMax?: number } = {},
+): Promise<Database> {
   if (!url) {
     const db = new PGlite(directory);
     await db.waitReady;
@@ -50,7 +54,7 @@ export async function connect(url?: string, directory?: string): Promise<Databas
   // Connection string controls TLS. Never disable certificate verification here.
   const pool = new pg.Pool({
     connectionString: url,
-    max: parsePoolMax(),
+    max: options.poolMax ?? parsePoolMax(),
     connectionTimeoutMillis: 5000,
     query_timeout: 15000,
   });

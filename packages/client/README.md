@@ -2,12 +2,12 @@
 
 An optional, fetch-based Supa CMS SDK. The HTTP API remains the source of truth and works without this package. The client has no runtime dependencies; framework integrations are separate exports.
 
-This is a local **0.1.0 prerelease**, not published to npm. Public distribution awaits the owner's license decision; see [license notice](LICENSE-NOTICE.md). From the repository:
+Version **1.0.0**, MIT licensed (see [license notice](LICENSE-NOTICE.md)). It is not yet published to npm. From the repository:
 
 ```sh
 npm run sdk:pack
 # In another application, install the resulting archive:
-npm install /absolute/path/to/supacms-client-0.1.0.tgz
+npm install /absolute/path/to/supacms-client-1.0.0.tgz
 ```
 
 Requires Node 22+ on servers, or a modern browser with fetch and AbortController. ESM and TypeScript declarations are included. Astro adapters are verified with Astro 7; TanStack Query with v5; the Next helper follows the current App Router APIs. No CommonJS build is provided.
@@ -27,7 +27,7 @@ const page = await content.resolve('/journal/hello');
 const image = await content.asset('cover-123', {width: 800});
 ```
 
-Results retain CMS metadata (`entry_id`, `revision`, `model_id`) alongside `data`. Generics describe your model data; they do not validate it at runtime. The CMS validates writes. You can use your generated CMS model types instead of a handwritten `Story` type. `paths`, `components`, and `operations` export the generated HTTP contract.
+Results use the unified v1 `Entry` shape: `id`, `model`, `model_version`, `revision`, `status`, `locale`, `translation_key`, `url`, `created_at`, `updated_at`, `published_at` and `source` alongside `data`. The same shape is returned by delivery, preview and management reads; management and preview reads also include `draft_revision` and `published_revision`. Generics describe your model data; they do not validate it at runtime. The CMS validates writes. You can use your generated CMS model types instead of a handwritten `Story` type. `paths`, `components`, and `operations` export the generated HTTP contract.
 
 `query()` returns a page with `next_cursor`. Fetch the next page using the same query plus `after: page.next_cursor`. The Astro loaders handle all pages automatically. Reads accept an optional `{signal}` argument; `asset` accepts it as its third argument. Errors use `CMSApiError` with `status`, `code`, and `details`.
 
@@ -47,9 +47,14 @@ await editor.request('put', '/v1/entries/{id}', {
   body: {expected_revision: 4, data: {title: 'A new draft'}},
   idempotencyKey: crypto.randomUUID(),
 });
+await editor.request('patch', '/v1/entries/{id}', {
+  path: {id: 'story-123'},
+  body: {expected_revision: 5, operations: [{op: 'set', path: '/title', value: 'A sharper draft'}]},
+  idempotencyKey: crypto.randomUUID(),
+});
 ```
 
-`request()` is typed from OpenAPI; `raw()` is an explicit untyped escape hatch. Reuse the same idempotency key if retrying the same mutation. No automatic write retries occur. Never bundle management or preview bearer tokens into browser code. Calling `editor.content()` deliberately strips its management credential and uses published delivery.
+`request()` is typed from OpenAPI and accepts `get`, `post`, `put`, `patch` and `delete`; revocations, cancellations and asset abandonment use `delete` on the resource (for example `DELETE /v1/preview-sessions/{id}` or `DELETE /v1/releases/{id}/schedule`). `raw()` is an explicit untyped escape hatch. Reuse the same idempotency key if retrying the same mutation. No automatic write retries occur. Never bundle management or preview bearer tokens into browser code. Calling `editor.content()` deliberately strips its management credential and uses anonymous published delivery. Pass a Supabase Auth user JWT explicitly, `editor.content({ token: userJwt })`, to read `authenticated` delivery models; such a client reports `isAuthenticated`, and `createCollection` then emits `visibility: 'private'` with no shared cache tags. `content.singleton('settings')` reads a singleton model (in preview, the first entry of that model).
 
 ## TanStack Query
 
@@ -96,7 +101,7 @@ import {preview} from '@/lib/cms';
 export default async function Page({params}: {params: Promise<{id: string}>}) {
   const {id} = await params;
   const story = await (await preview.content()).get<{title: string}>(id);
-  return <h1 data-cms-entry={story.entry_id} data-cms-field="/title">{story.data.title}</h1>;
+  return <h1 data-cms-entry={story.id} data-cms-field="/title">{story.data.title}</h1>;
 }
 ```
 
@@ -137,7 +142,7 @@ if (error) throw error;
 
 Use `getLiveEntry('stories', {id: 'story-123'})` or `{path: '/journal/story'}` for one record. Collection filters accept CMS search, where, order, locale and other query options; the configured model stays fixed. Queries fetch all matching pages, so narrow large collections with filters. Entry lookups enforce the model independently of collection filters.
 
-Live entry `data` contains the model fields plus reserved `_cms` metadata: `entry`, `revision`, `model`, `modelVersion`, `createdAt`, and, for path lookups, `path` and `redirect`. Handle redirects in your route. A missing entry becomes Astro's `LiveEntryNotFoundError`; map it to HTTP 404. Authentication, validation, and transport failures remain errors, never public fallbacks.
+Live entry `data` contains the model fields plus reserved `_cms` metadata: `entry`, `revision`, `model`, `modelVersion`, `createdAt`, `updatedAt`, `publishedAt`, and, for path lookups, `path` and `redirect`. Handle redirects in your route. A missing entry becomes Astro's `LiveEntryNotFoundError`; map it to HTTP 404. Authentication, validation, and transport failures remain errors, never public fallbacks.
 
 ### Framework-neutral delivery
 
@@ -207,7 +212,7 @@ Pass `request` to `getLiveCollection()` too. When a `content` resolver is config
 
 Public delivery results include model and entry dependency tags, even for empty queries. The Astro adapter maps these to `cacheHint.tags`. Preview delivery returns `visibility: 'private'`, no tags, and no Astro cache hints. The neutral policy has `maxAge: 0`: tags describe dependencies, not an automatic caching or invalidation system. Positive route-cache lifetimes require your own publication invalidation wiring and a preview bypass. Fieldnotes exposes public tags in `Cache-Tag` and applies `Cache-Control: no-store` to all HTML, including errors and redirects.
 
-`createdAt` identifies the stored revision; it is deliberately not advertised as HTTP `Last-Modified`, since publishing or restoring an older revision can change delivery later. The preview dock continues to poll perspective-specific version endpoints and watches referenced entries independently of collection caching.
+`createdAt` is when the entry was first created. On delivery and preview reads, `updatedAt` is when the served revision was stored and `publishedAt` is the entry's latest publication time (or `null`). Neither is advertised as HTTP `Last-Modified`, since publishing or restoring an older revision can change delivery later. The preview dock continues to poll perspective-specific version endpoints and watches referenced entries independently of collection caching.
 
 ## Framework-neutral preview helpers and dock
 
@@ -227,7 +232,7 @@ Use standard Request/Response objects. For your own context/version route handle
 import {mountPreviewDock} from '@supacms/client/preview';
 const dispose = mountPreviewDock({
   context, // server-read session metadata, never a bearer token
-  entries: [story.entry_id],
+  entries: [story.id],
   endpoint: '/api/preview',
   // refresh: () => router.refresh(), // optional SPA callback
 });

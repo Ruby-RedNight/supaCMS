@@ -1,11 +1,24 @@
-import type { RouteKit, Row } from '../router.js';
+import type { RouteKit } from '../router.js';
+import type { Principal } from '../auth.js';
 import { approvalRequired } from '../access.js';
 import { audit, one } from '../content.js';
 import { ApiError } from '../errors.js';
 import { scheduleExpiration, unpublishRelease } from '../expiration.js';
 import { readable } from '../policies.js';
 import { cancelSchedule, publicationTime, scheduleRelease } from '../scheduling.js';
-import { json, number, paginate, parseCursor, patchSchema, text } from '../utils.js';
+import {
+  decodeTimeCursor,
+  generateId,
+  json,
+  number,
+  optionalText,
+  paginate,
+  parseCursor,
+  patchSchema,
+  queryEnum,
+  text,
+  timePage,
+} from '../utils.js';
 import { id, integer } from '../validation.js';
 import {
   commitChanges,
@@ -17,6 +30,27 @@ import {
   reviewRelease,
   validateChanges,
 } from '../workflows.js';
+
+const nullableText = { type: ['string', 'null'], maxLength: 2000 };
+const limitParam = {
+  name: 'limit',
+  in: 'query',
+  schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+};
+
+const ownerOf = (actor?: Principal) =>
+  actor?.policy?.own_only && !actor.scopes.includes('admin') ? actor.id : null;
+
+function meta(b: Record<string, any>) {
+  return {
+    title: optionalText(b.title, 'title', 200),
+    description: optionalText(b.description, 'description'),
+  };
+}
+
+function listLimit(raw: string | undefined) {
+  return integer(raw === undefined || raw === '' ? 25 : Number(raw), 'limit', 1, 100);
+}
 
 const operationsSchema = {
   type: 'array',
@@ -78,31 +112,93 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
     '/v1/changesets',
     'content:write',
     'Propose an immutable batch of up to 50 entry changes',
-    { id: text, operations: operationsSchema },
-    (tx, b, actor) => propose(tx, id(b.id), b.operations, actor.id),
+    { id: text, title: nullableText, description: nullableText, operations: operationsSchema },
+    (tx, b, actor) =>
+      propose(
+        tx,
+        b.id === undefined ? generateId('cs') : id(b.id),
+        b.operations,
+        actor.id,
+        meta(b),
+      ),
+    ['operations'],
+  );
+
+  read(
+    '/v1/changesets',
+    'content:read',
+    'List proposals for review, newest first',
+    async (tx, c, actor) => {
+      const state = queryEnum(
+        c.req.query('state'),
+        ['proposed', 'committed', 'rejected'] as const,
+        'state',
+      );
+      const limit = listLimit(c.req.query('limit'));
+      const cursor = decodeTimeCursor(c.req.query('after'));
+      const rows = (
+        await tx.query(
+          `SELECT c.id,c.title,c.description,c.state,c.actor,c.created_at,c.created_at::text AS cursor_at,
+                  c.rejected_at,c.rejected_by,c.rejection_reason,
+                  jsonb_array_length(c.operations) AS operation_count,
+                  ARRAY(SELECT DISTINCT op->>'model' FROM jsonb_array_elements(c.operations) op ORDER BY 1) AS models,
+                  ARRAY(SELECT op->>'entry' FROM jsonb_array_elements(c.operations) op) AS entries
+           FROM cms.changesets c
+           WHERE ($1::text IS NULL OR c.state=$1)
+             AND ($2::text[] IS NULL OR NOT EXISTS (
+               SELECT 1 FROM jsonb_array_elements(c.operations) op WHERE NOT ((op->>'model') = ANY($2))
+             ))
+             AND ($3::text IS NULL OR c.actor=$3)
+             AND ($4::text IS NULL OR c.created_at < $4::timestamptz
+                  OR (c.created_at = $4::timestamptz AND c.id > $5))
+           ORDER BY c.created_at DESC, c.id ASC
+           LIMIT $6`,
+          [
+            state,
+            actor?.models ?? null,
+            ownerOf(actor),
+            cursor?.at ?? null,
+            cursor?.id ?? '',
+            limit + 1,
+          ],
+        )
+      ).rows;
+      return timePage(rows, limit, 'cursor_at');
+    },
+  );
+  paths['/v1/changesets'].get.parameters.push(
+    { name: 'state', in: 'query', schema: { enum: ['proposed', 'committed', 'rejected'] } },
+    limitParam,
+    { name: 'after', in: 'query', schema: text },
   );
 
   read('/v1/changesets/:id', 'content:read', 'Inspect a changeset and its commit result', (tx, c) =>
     one(tx, 'SELECT * FROM cms.changesets WHERE id=$1', [id(c.req.param('id'))]),
   );
 
-  read(
-    '/v1/changesets/:id/diff',
-    'content:read',
-    'Inspect field-level changes against captured source revisions',
-    async (tx, c) => {
-      const changeset = await one(tx, 'SELECT * FROM cms.changesets WHERE id=$1', [
-        id(c.req.param('id')),
+  write(
+    'POST',
+    '/v1/changesets/:id/reject',
+    'content:write|content:approve',
+    'Reject a pending proposal without changing any content',
+    { reason: nullableText },
+    async (tx, b, actor, c) => {
+      const name = id(c.req.param('id'));
+      const changeset = await one(tx, 'SELECT * FROM cms.changesets WHERE id=$1 FOR UPDATE', [
+        name,
       ]);
-      return {
-        id: changeset.id,
-        entries: changeset.operations.map((op: Row) => ({
-          entry: op.entry,
-          expected_revision: op.expected_revision,
-          changes: diff(op.before ?? {}, op.data),
-        })),
-      };
+      if (changeset.state !== 'proposed') {
+        throw new ApiError(409, 'changeset_closed', `This changeset is already ${changeset.state}`);
+      }
+      const reason = optionalText(b.reason, 'reason');
+      await tx.query(
+        "UPDATE cms.changesets SET state='rejected',rejected_at=now(),rejected_by=$2,rejection_reason=$3 WHERE id=$1",
+        [name, actor.id, reason],
+      );
+      await audit(tx, actor.id, 'changeset.reject', name, { reason });
+      return one(tx, 'SELECT * FROM cms.changesets WHERE id=$1', [name]);
     },
+    [],
   );
 
   read(
@@ -114,15 +210,21 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
         id(c.req.param('id')),
       ]);
       const committed = change.state === 'committed';
-      const validation = committed
-        ? { valid: true, errors: [] }
-        : await validateChanges(tx, change);
+      const rejected = change.state === 'rejected';
+      const validation =
+        committed || rejected
+          ? { valid: !rejected, errors: [] }
+          : await validateChanges(tx, change);
       const redactErrors = Boolean(actor?.policy?.read_fields && !actor.scopes.includes('admin'));
       return {
         id: change.id,
         state: change.state,
         valid: validation.valid,
-        validation_scope: committed ? 'committed_receipt' : 'draft_schema_and_references',
+        validation_scope: committed
+          ? 'committed_receipt'
+          : rejected
+            ? 'rejected'
+            : 'draft_schema_and_references',
         errors: redactErrors
           ? validation.errors.map((e: any) => ({ index: e.index, entry: e.entry, code: e.code }))
           : validation.errors,
@@ -135,40 +237,19 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
         receipt: change.result ?? null,
         next: committed
           ? { action: 'stage_exact_revisions', method: 'POST', path: '/v1/releases' }
-          : validation.valid
-            ? {
-                action: 'commit_drafts',
-                method: 'POST',
-                path: `/v1/changesets/${change.id}/commit`,
-              }
-            : { action: 'create_corrected_proposal', method: 'POST', path: '/v1/changesets' },
+          : rejected
+            ? { action: 'create_corrected_proposal', method: 'POST', path: '/v1/changesets' }
+            : validation.valid
+              ? {
+                  action: 'commit_drafts',
+                  method: 'POST',
+                  path: `/v1/changesets/${change.id}/commit`,
+                }
+              : { action: 'create_corrected_proposal', method: 'POST', path: '/v1/changesets' },
         publication:
           'Unchanged by proposing, reviewing, or committing drafts. Publication links and approval are checked separately when publishing.',
       };
     },
-  );
-
-  query(
-    '/v1/changesets/:id/validate',
-    'content:write',
-    'Recheck current revisions and schema validity without writing content',
-    {},
-    async (tx, _b, c) => {
-      const changeset = await one(tx, 'SELECT * FROM cms.changesets WHERE id=$1', [
-        id(c.req.param('id')),
-      ]);
-      if (changeset.state === 'committed') {
-        return {
-          id: changeset.id,
-          state: 'committed',
-          valid: false,
-          errors: [{ code: 'already_committed' }],
-          result: changeset.result,
-        };
-      }
-      return validateChanges(tx, changeset);
-    },
-    { required: [], markReadOnly: false },
   );
 
   write(
@@ -185,27 +266,57 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
     '/v1/releases',
     'content:write',
     'Stage exact revisions and capture a published preview baseline',
-    { id: text, entries: releaseItems },
-    (tx, b, actor) => createRelease(tx, id(b.id), b.entries, actor.id),
+    { id: text, title: nullableText, description: nullableText, entries: releaseItems },
+    (tx, b, actor) =>
+      createRelease(
+        tx,
+        b.id === undefined ? generateId('rel') : id(b.id),
+        b.entries,
+        actor.id,
+        meta(b),
+      ),
+    ['entries'],
   );
 
-  read('/v1/releases', 'admin', 'Page project releases history', async (tx, c) => {
-    const { after, limit } = parseCursor(c);
+  read('/v1/releases', 'content:read', 'List releases, newest first', async (tx, c, actor) => {
+    const state = queryEnum(c.req.query('state'), ['staged', 'published'] as const, 'state');
+    const limit = listLimit(c.req.query('limit'));
+    const cursor = decodeTimeCursor(c.req.query('after'));
     const rows = (
-      await tx.query('SELECT * FROM cms.releases WHERE id>$1 ORDER BY id LIMIT $2', [
-        after,
-        limit + 1,
-      ])
-    ).rows;
-    return paginate(rows, limit, 'id');
+      await tx.query(
+        `SELECT r.id,r.title,r.description,r.state,r.actor,r.created_at,r.published_at,
+                r.baseline_version::text AS baseline_version,r.created_at::text AS cursor_at,
+                (SELECT count(*)::integer FROM cms.release_entries re WHERE re.release_id=r.id) AS entry_count
+         FROM cms.releases r
+         WHERE ($1::text IS NULL OR r.state=$1)
+           AND ($2::text[] IS NULL OR NOT EXISTS (
+             SELECT 1 FROM cms.release_entries re JOIN cms.entries e ON e.id=re.entry_id
+             WHERE re.release_id=r.id AND NOT (e.model_id = ANY($2))
+           ))
+           AND ($3::text IS NULL OR NOT EXISTS (
+             SELECT 1 FROM cms.release_entries re JOIN cms.entries e ON e.id=re.entry_id
+             WHERE re.release_id=r.id AND e.owner_actor IS DISTINCT FROM $3
+           ))
+           AND ($4::text IS NULL OR r.created_at < $4::timestamptz
+                OR (r.created_at = $4::timestamptz AND r.id > $5))
+         ORDER BY r.created_at DESC, r.id ASC
+         LIMIT $6`,
+        [
+          state,
+          actor?.models ?? null,
+          ownerOf(actor),
+          cursor?.at ?? null,
+          cursor?.id ?? '',
+          limit + 1,
+        ],
+      )
+    ).rows.map(row => ({ ...row, baseline_version: Number(row.baseline_version) }));
+    return timePage(rows, limit, 'cursor_at');
   });
   paths['/v1/releases'].get.parameters.push(
-    { name: 'after', in: 'query', schema: { type: 'string' } },
-    {
-      name: 'limit',
-      in: 'query',
-      schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
-    },
+    { name: 'state', in: 'query', schema: { enum: ['staged', 'published'] } },
+    limitParam,
+    { name: 'after', in: 'query', schema: text },
   );
 
   read(
@@ -236,8 +347,8 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
     '/v1/releases/:id/approve',
     'content:approve',
     'Approve the exact immutable release independently of its authors',
-    {},
-    async (tx, _b, a, c) => {
+    { note: nullableText },
+    async (tx, b, a, c) => {
       const name = id(c.req.param('id'));
       const release = await one(tx, 'SELECT * FROM cms.releases WHERE id=$1 FOR UPDATE', [name]);
       const authored = (
@@ -257,17 +368,18 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
         throw new ApiError(409, 'already_published', 'Only staged releases can be approved');
       }
       await tx.query(
-        'INSERT INTO cms.release_approvals(release_id,actor) VALUES($1,$2) ON CONFLICT(release_id) DO UPDATE SET actor=$2,revoked=false,approved_at=now()',
-        [name, a.id],
+        'INSERT INTO cms.release_approvals(release_id,actor,note) VALUES($1,$2,$3) ON CONFLICT(release_id) DO UPDATE SET actor=$2,note=$3,revoked=false,approved_at=now()',
+        [name, a.id, optionalText(b.note, 'note')],
       );
       await audit(tx, a.id, 'release.approve', name);
       return one(tx, 'SELECT * FROM cms.release_approvals WHERE release_id=$1', [name]);
     },
+    [],
   );
 
   write(
-    'POST',
-    '/v1/releases/:id/approval/revoke',
+    'DELETE',
+    '/v1/releases/:id/approval',
     'content:approve',
     'Revoke a release approval',
     {},
@@ -312,8 +424,8 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
   );
 
   write(
-    'POST',
-    '/v1/releases/:id/schedule/cancel',
+    'DELETE',
+    '/v1/releases/:id/schedule',
     'content:publish',
     'Cancel a pending schedule without changing content',
     { expected_version: number },
@@ -401,8 +513,8 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
   );
 
   write(
-    'POST',
-    '/v1/releases/:id/expiration/cancel',
+    'DELETE',
+    '/v1/releases/:id/expiration',
     'content:publish',
     'Cancel pending automatic unpublishing',
     { expected_version: number },
@@ -489,7 +601,7 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
     async (tx, _c, actor) => {
       const models = (
         await tx.query(
-          'SELECT m.id,v.version,v.schema FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE $1::text[] IS NULL OR m.id=ANY($1) ORDER BY m.id',
+          'SELECT m.id,m.kind,m.title,m.description,m.delivery,v.version,v.schema FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE $1::text[] IS NULL OR m.id=ANY($1) ORDER BY m.id',
           [actor?.models ?? null],
         )
       ).rows;
@@ -498,8 +610,11 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
         require_publication_approval: await approvalRequired(tx),
         models: models.map(m => ({
           id: m.id,
+          kind: m.kind,
+          title: m.title,
+          delivery: m.delivery,
           version: m.version,
-          description: m.schema.description ?? '',
+          description: m.description ?? m.schema.description ?? '',
           fields: Object.entries(m.schema.properties ?? {})
             .filter(
               ([name]) =>

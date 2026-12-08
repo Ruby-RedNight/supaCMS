@@ -7,7 +7,7 @@ import { ApiError } from './errors.js';
 import { permitField } from './policies.js';
 import { id, integer } from './validation.js';
 import { resolveVisibleRevisions, type ReadContext } from './query.js';
-import { releaseContainsEntry, releaseManifest } from './workflows.js';
+import { releaseContainsEntry } from './workflows.js';
 
 export type PreviewPerspective =
   | { kind: 'live'; rootEntryId: string }
@@ -55,46 +55,25 @@ export async function sessionContext(
   }
 
   if (session.release_id) {
-    let baselineVersion = session.baseline_version;
-    if (baselineVersion === null || baselineVersion === undefined) {
-      const release = (
-        await tx.query('SELECT baseline_version FROM cms.releases WHERE id=$1', [
-          session.release_id,
-        ])
-      ).rows[0];
-      baselineVersion = release?.baseline_version ?? null;
-    }
-    if (baselineVersion !== null && baselineVersion !== undefined) {
-      return {
-        perspective: {
-          kind: 'release',
-          baselineVersion: Number(baselineVersion),
-          releaseId: session.release_id,
-        },
-        actor,
-      };
-    }
-    return { manifest: session.manifest, actor };
-  }
-
-  if (
-    session.baseline_version !== null &&
-    session.baseline_version !== undefined &&
-    session.root_revision !== null &&
-    session.root_revision !== undefined
-  ) {
     return {
       perspective: {
-        kind: 'snapshot',
+        kind: 'release',
         baselineVersion: Number(session.baseline_version),
-        rootEntryId: session.entry_id,
-        rootRevision: Number(session.root_revision),
+        releaseId: session.release_id,
       },
       actor,
     };
   }
 
-  return { manifest: session.manifest, actor };
+  return {
+    perspective: {
+      kind: 'snapshot',
+      baselineVersion: Number(session.baseline_version),
+      rootEntryId: session.entry_id,
+      rootRevision: Number(session.root_revision),
+    },
+    actor,
+  };
 }
 
 export const previewMetadata = (session: Record<string, any>) => ({
@@ -132,7 +111,6 @@ export async function createPreviewSessionRecord(
   let baselineVersion: number | null = null;
   let rootRevision: number | null = null;
   let releaseId: string | null = null;
-  let storedManifest = '{}';
 
   if (b.release !== undefined) {
     releaseId = id(b.release);
@@ -146,24 +124,19 @@ export async function createPreviewSessionRecord(
         'The root entry is absent from the release and its published baseline',
       );
     }
-    if (release.baseline_version !== null && release.baseline_version !== undefined) {
-      baselineVersion = Number(release.baseline_version);
-    } else {
-      storedManifest = JSON.stringify(await releaseManifest(tx, releaseId));
-    }
+    baselineVersion = Number(release.baseline_version);
   } else if (mode === 'snapshot') {
     baselineVersion = await currentDeliveryVersion(tx);
     rootRevision = entry.draft_revision;
   }
 
   await tx.query(
-    'INSERT INTO cms.preview_sessions(id,target_id,entry_id,mode,manifest,baseline_version,root_revision,code_hash,code_expires_at,expires_at,actor,release_id,models,policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
+    'INSERT INTO cms.preview_sessions(id,target_id,entry_id,mode,baseline_version,root_revision,code_hash,code_expires_at,expires_at,actor,release_id,models,policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
     [
       sessionId,
       target.id,
       entry.id,
       mode,
-      storedManifest,
       baselineVersion,
       rootRevision,
       hash(code),

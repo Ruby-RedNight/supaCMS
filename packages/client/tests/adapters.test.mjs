@@ -5,13 +5,14 @@ import {createClient,CMSApiError} from '../dist/sdk.js';
 import {cmsQueryOptions,cmsEntryOptions} from '../dist/tanstack.js';
 import {supaLoader,supaLiveLoader} from '../dist/astro.js';
 import {createNextPreview} from '../dist/next.js';
-const entry=(id,model='story')=>({entry_id:id,revision:1,model_id:model,model_version:1,data:{title:id},created_at:'2026-09-10'});
+const entry=(id,model='story')=>({id,model,model_version:1,revision:1,status:'published',locale:'und',translation_key:null,url:null,data:{title:id},created_at:'2026-09-10',updated_at:'2026-09-10',published_at:'2026-09-10',source:{entry:id,revision:1,field_base:'/data'}});
 const response=x=>Response.json(x);
 test('public credentials, cache policy and cancellation survive framework adapters',async()=>{
  let auth,cache,signal;
  const client=createClient({url:'https://cms.test',token:'management-secret',fetch:async(url,init)=>{auth=init.headers.Authorization;cache=init.cache;signal=init.signal;return response(entry('a'));}});
  const query=new QueryClient();const r=await query.fetchQuery(cmsEntryOptions(client.content(),'a'));assert.equal(r.data.title,'a');assert.equal(auth,undefined);assert.equal(cache,'no-store');assert.ok(signal instanceof AbortSignal);query.clear();
  const preview=client.preview('preview-secret');assert.throws(()=>cmsEntryOptions(preview,'a'),/scope/);const opts=cmsEntryOptions(preview,'a',{scope:'session-1'});assert.ok(!JSON.stringify(opts.queryKey).includes('preview-secret'));assert.notDeepEqual(opts.queryKey,cmsEntryOptions(client.content(),'a',{scope:'session-1'}).queryKey);
+ const member=client.content({token:'user.jwt'});assert.throws(()=>cmsEntryOptions(member,'a'),/scope/);const memberKey=cmsEntryOptions(member,'a',{scope:'user-1'}).queryKey;assert.ok(!JSON.stringify(memberKey).includes('user.jwt'));assert.equal(memberKey[2],'authenticated');
 });
 test('TanStack cancellation reaches the fetch and query body is captured',async()=>{
  let aborted=false;

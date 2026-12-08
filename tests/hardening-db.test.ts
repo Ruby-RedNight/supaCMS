@@ -311,7 +311,7 @@ test('expandEntries with depth=0 skips fetching reference targets and only fetch
     const spyTx: Sql = {
       exec: q => tx.exec(q),
       query: async (q, p) => {
-        if (q.includes('FROM cms.entries WHERE id = ANY($1::text[])') && Array.isArray(p?.[0])) {
+        if (q.includes('WHERE e.id = ANY($1::text[])') && Array.isArray(p?.[0])) {
           queriedEntryBatches.push(p[0] as string[]);
         }
         return tx.query(q, p);
@@ -389,7 +389,7 @@ test('resolveRoute returns 404 when read_fields redacts the route field', async 
 
   // Meanwhile, public (unrestricted) route resolution still succeeds
   const publicResolved = await ok('POST', '/v1/content/resolve', { path: '/secret-landing' }, null);
-  assert.equal(publicResolved.entry.entry_id, 'hidden-route-entry');
+  assert.equal(publicResolved.entry.id, 'hidden-route-entry');
   assert.equal(publicResolved.path, '/secret-landing');
 });
 
@@ -489,7 +489,7 @@ test('validateChanges reports entry_archived for changesets targeting archived e
   );
 
   // HTTP /validate and /review both match
-  const validated = await ok('POST', '/v1/changesets/cs-for-archived/validate', {});
+  const validated = await ok('GET', '/v1/changesets/cs-for-archived/review');
   assert.equal(validated.valid, false);
   assert.ok(validated.errors.some((e: any) => e.code === 'entry_archived'));
 
@@ -563,7 +563,7 @@ test('locale fallback WITH RECURSIVE resolves multi-hop chains accurately and te
     };
     const res = await queryContent(spyTx, { model: 'article', locale: 'fr-CA', fallback: true });
     assert.equal(localeQueries, 1, 'Expected single WITH RECURSIVE query on cms.locales');
-    const ids = res.items.map((i: any) => i.entry_id).sort();
+    const ids = res.items.map((i: any) => i.id).sort();
     assert.deepEqual(ids, ['loc-fr', 'loc-only-en']);
   });
 
@@ -609,7 +609,7 @@ test('locale fallback WITH RECURSIVE resolves multi-hop chains accurately and te
     queryContent(tx, { model: 'article', locale: 'hop-0', fallback: true }),
   );
   assert.deepEqual(
-    hopRes.items.map((i: any) => i.entry_id),
+    hopRes.items.map((i: any) => i.id),
     ['hop-entry-8'],
   );
 });

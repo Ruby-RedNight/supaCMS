@@ -9,8 +9,8 @@ import {
   sessionContext,
 } from '../preview.js';
 import { readEntriesBatch, readEntry } from '../query.js';
-import { text } from '../utils.js';
-import { fields, id, object } from '../validation.js';
+import { decodeTimeCursor, queryBoolean, text, timePage } from '../utils.js';
+import { fields, id, integer, object } from '../validation.js';
 
 export function registerPreviews({ app, db, document, read, write, query, paths }: RouteKit) {
   write(
@@ -102,7 +102,7 @@ export function registerPreviews({ app, db, document, read, write, query, paths 
       await db.transaction(async tx => {
         const token = secret();
         const result = await tx.query(
-          'UPDATE cms.preview_sessions SET code_hash=NULL, token_hash=$2 WHERE code_hash=$1 AND code_expires_at > now() AND expires_at > now() AND NOT revoked RETURNING id, mode, entry_id, expires_at',
+          'UPDATE cms.preview_sessions SET code_hash=NULL, token_hash=$2 WHERE code_hash=$1 AND code_expires_at > now() AND expires_at > now() AND NOT revoked RETURNING id, mode, entry_id AS entry, expires_at',
           [hash(b.code), hash(token)],
         );
         if (!result.rows[0]) {
@@ -128,18 +128,57 @@ export function registerPreviews({ app, db, document, read, write, query, paths 
       if (!result) {
         throw new ApiError(404, 'not_found', 'Entry is outside this preview');
       }
-      return {
-        ...result,
-        preview: previewMetadata(session),
-        source: { entry: entryId, revision: result.revision, field_base: '/data' },
-      };
+      return { ...result, preview: previewMetadata(session) };
     },
   );
   paths['/v1/preview/content/{id}'].get.security = [{ previewToken: [] }];
 
+  read(
+    '/v1/preview-sessions',
+    'preview:create',
+    'List preview sessions created by this identity (all sessions for admins)',
+    async (tx, c, actor) => {
+      const active = queryBoolean(c.req.query('active'), 'active');
+      const rawLimit = c.req.query('limit');
+      const limit = integer(rawLimit ? Number(rawLimit) : 25, 'limit', 1, 100);
+      const cursor = decodeTimeCursor(c.req.query('after'));
+      const rows = (
+        await tx.query(
+          `SELECT id,target_id AS target,entry_id AS entry,release_id AS release,mode,
+                  baseline_version::text AS baseline_version,root_revision,expires_at,revoked,actor,created_at,
+                  created_at::text AS cursor_at,
+                  (NOT revoked AND expires_at > now()) AS active
+           FROM cms.preview_sessions
+           WHERE ($1::text IS NULL OR actor=$1)
+             AND ($2::boolean IS NULL OR (NOT revoked AND expires_at > now()) = $2)
+             AND ($3::text IS NULL OR created_at < $3::timestamptz
+                  OR (created_at = $3::timestamptz AND id > $4))
+           ORDER BY created_at DESC, id ASC
+           LIMIT $5`,
+          [
+            actor?.scopes.includes('admin') ? null : actor!.id,
+            active,
+            cursor?.at ?? null,
+            cursor?.id ?? '',
+            limit + 1,
+          ],
+        )
+      ).rows.map(row => ({
+        ...row,
+        baseline_version: row.baseline_version === null ? null : Number(row.baseline_version),
+      }));
+      return timePage(rows, limit, 'cursor_at');
+    },
+  );
+  paths['/v1/preview-sessions'].get.parameters.push(
+    { name: 'active', in: 'query', schema: { enum: ['true', 'false'] } },
+    { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+    { name: 'after', in: 'query', schema: text },
+  );
+
   write(
-    'POST',
-    '/v1/preview-sessions/:id/revoke',
+    'DELETE',
+    '/v1/preview-sessions/:id',
     'preview:create',
     'Revoke a preview session owned by this identity',
     {},

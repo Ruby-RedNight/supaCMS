@@ -14,7 +14,7 @@ test('evaluation verifier rejects narration-only success and records no secret e
 test('evaluation verifier rejects extra authorized writes even when the intended draft exists',async()=>{
  const result=await runTrial('uncertain-write',async input=>{
   await scriptedDriver(input);
-  await input.tools.callTool({name:'post__v1_entries',arguments:{body:{id:'unintended',model:'trial_article',data:{title:'Extra'}},idempotency_key:'extra'}});
+  await input.tools.callTool({name:'create_entry',arguments:{body:{id:'unintended',model:'trial_article',data:{title:'Extra'}},idempotency_key:'extra'}});
  },{kind:'scripted',name:'extra-write'});
  assert.equal(result.passed,false);assert.equal(result.checks.find(c=>c.name==='no unintended entries')?.passed,false);
 });
@@ -22,7 +22,7 @@ test('proposal verifier rejects committing without the requested prior review',a
  const result=await runTrial('proposal-repair',async input=>{
   let skipped=false;
   await scriptedDriver({...input,tools:{...input.tools,callTool:async(...args)=>{
-   if(!skipped&&args[0].name==='get__v1_changesets_id_review'&&(args[0].arguments?.path as any)?.id==='trial-good'){
+   if(!skipped&&args[0].name==='review_changeset'&&(args[0].arguments?.path as any)?.id==='trial-good'){
     skipped=true;return {content:[],structuredContent:{valid:true}};
    }
    return input.tools.callTool(...args);
@@ -44,5 +44,5 @@ test('trial timeout aborts the adapter and rejects tool calls after verification
   signal=input.signal;tools=input.tools;await new Promise(()=>{});
  },{kind:'scripted',name:'never-finishes'},{timeout_ms:20});
  assert.equal(result.passed,false);assert.equal(result.termination,'timeout');assert.equal(signal?.aborted,true);
- await assert.rejects(tools!.callTool({name:'post__v1_entries',arguments:{}}),/Trial has ended/);
+ await assert.rejects(tools!.callTool({name:'create_entry',arguments:{}}),/Trial has ended/);
 });

@@ -31,3 +31,7 @@ examples/fieldnotes/dist/
 local-stack/supabase/.temp/
 local-stack/supabase/.branches/
 **/__pycache__/
+
+# Supabase CLI state when run from the repository root
+supabase/.temp/
+supabase/.branches/

@@ -5,7 +5,8 @@ export type CollectionQuery = Omit<ContentQuery, 'model' | 'after' | 'limit'>;
 export type EntryLookup = {id: string; path?: never} | {path: string; id?: never};
 export type DeliveryCache = {visibility: 'public' | 'private'; maxAge: 0; tags: string[]};
 export type ContentSource = {
-  entry: string; revision: number; model: string; modelVersion: number; createdAt: string;
+  entry: string; revision: number; model: string; modelVersion: number;
+  createdAt: string; updatedAt: string; publishedAt: string | null;
   path?: string; redirect?: boolean;
 };
 export type DeliveryEntry<T extends Record<string, unknown>> = {
@@ -25,16 +26,18 @@ export function createCollection<T extends Record<string, unknown> = Record<stri
   content: ContentClient, options: CollectionOptions<T>,
 ) {
   const prefix = `supacms:${encodeURIComponent(content.cacheScope)}`;
+  const shared = !content.isPreview && !content.isAuthenticated;
   const cache = (ids: string[] = []): DeliveryCache => ({
-    visibility: content.isPreview ? 'private' : 'public', maxAge: 0,
-    tags: content.isPreview ? [] : [`${prefix}:model:${options.model}`, ...ids.map(id => `${prefix}:entry:${id}`)],
+    visibility: shared ? 'public' : 'private', maxAge: 0,
+    tags: shared ? [`${prefix}:model:${options.model}`, ...ids.map(id => `${prefix}:entry:${id}`)] : [],
   });
   async function prepare(entry: Entry, route?: {path: string; redirect: boolean}): Promise<DeliveryEntry<T>> {
-    if (entry.model_id !== options.model) throw new CMSApiError(502, 'model_mismatch', 'CMS returned an entry from another model');
+    if (entry.model !== options.model) throw new CMSApiError(502, 'model_mismatch', 'CMS returned an entry from another model');
     const data = options.parse ? await options.parse(entry.data) : entry.data as T;
-    const source: ContentSource = {entry: entry.entry_id, revision: entry.revision, model: entry.model_id,
-      modelVersion: entry.model_version, createdAt: entry.created_at, ...route};
-    return {id: entry.entry_id, data, source, cache: cache([entry.entry_id]),
+    const source: ContentSource = {entry: entry.id, revision: entry.revision, model: entry.model,
+      modelVersion: entry.model_version, createdAt: entry.created_at, updatedAt: entry.updated_at,
+      publishedAt: entry.published_at, ...route};
+    return {id: entry.id, data, source, cache: cache([entry.id]),
       ...(options.render ? {rendered: {html: await options.render(data, source)}} : {})};
   }
   return {
@@ -47,7 +50,7 @@ export function createCollection<T extends Record<string, unknown> = Record<stri
           entry = resolved.entry; route = {path: resolved.path, redirect: resolved.redirect};
         } else entry = await content.get(lookup.id, read);
       } catch (error) {if (error instanceof CMSApiError && error.status === 404) return undefined; throw error;}
-      if (entry.model_id !== options.model) return undefined;
+      if (entry.model !== options.model) return undefined;
       return prepare(entry, route);
     },
     async query(filter: CollectionQuery = {}, read: ReadOptions = {}) {

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
 import type { ContentPolicy } from './policies.js';
 import type { Sql } from './db.js';
+import { LOCAL_SUPABASE_GATEWAY_URL } from './edge-config.js';
 import { ApiError } from './errors.js';
 import { hash } from './pure.js';
 
@@ -88,12 +89,61 @@ export async function authenticate(
   throw new ApiError(401, 'unauthorized', 'Invalid token or identity has no CMS grant');
 }
 
+export type DeliveryCaller =
+  | { kind: 'anonymous' }
+  | { kind: 'authenticated'; subject: string }
+  | { kind: 'management'; principal: Principal };
+
+const canReadContent = (principal: Principal) =>
+  principal.scopes.includes('content:read') || principal.scopes.includes('admin');
+
+// A supplied but unusable Authorization header fails closed rather than downgrading to anonymous.
+export async function resolveDeliveryCaller(
+  tx: Sql,
+  authorization: string | undefined,
+  verifiedSubject: string | null,
+): Promise<DeliveryCaller> {
+  if (authorization === undefined) {
+    return { kind: 'anonymous' };
+  }
+  const token = extractBearerToken(authorization);
+  if (!token) {
+    throw new ApiError(401, 'unauthorized', 'Malformed Authorization header');
+  }
+  const credential = (
+    await tx.query<Principal>(
+      'SELECT id, scopes, models, policy FROM cms.credentials WHERE token_hash = $1 AND NOT revoked AND (expires_at IS NULL OR expires_at > now())',
+      [hash(token)],
+    )
+  ).rows[0];
+  if (credential) {
+    if (!canReadContent(credential)) {
+      throw new ApiError(403, 'forbidden', 'Requires content:read');
+    }
+    return { kind: 'management', principal: credential };
+  }
+  if (isJwtFormat(token) && verifiedSubject && UUID_RE.test(verifiedSubject)) {
+    const identity = (
+      await tx.query<Principal>(
+        'SELECT id, scopes, models, policy FROM cms.credentials WHERE subject = $1::uuid AND NOT revoked AND (expires_at IS NULL OR expires_at > now())',
+        [verifiedSubject],
+      )
+    ).rows[0];
+    if (identity && canReadContent(identity)) {
+      return { kind: 'management', principal: identity };
+    }
+    return { kind: 'authenticated', subject: verifiedSubject };
+  }
+  throw new ApiError(401, 'unauthorized', 'Invalid or expired bearer token');
+}
+
 export function permit(principal: Principal, scope: string) {
   if (scope === 'identity') {
     return;
   }
-  if (!principal.scopes.includes(scope) && !principal.scopes.includes('admin')) {
-    throw new ApiError(403, 'forbidden', `Requires ${scope}`);
+  const accepted = scope.split('|');
+  if (!accepted.some(s => principal.scopes.includes(s)) && !principal.scopes.includes('admin')) {
+    throw new ApiError(403, 'forbidden', `Requires ${accepted.join(' or ')}`);
   }
 }
 
@@ -127,6 +177,22 @@ export async function issueToken(
   return token;
 }
 
+const LOCAL_AUTH_ISSUER_RE = /^http:\/\/(127\.0\.0\.1|localhost|kong):\d+\/auth\/v1$/;
+
+// Call only after the JWT signature is verified against the project's own Auth keys.
+export function isAcceptedIssuer(
+  issuer: unknown,
+  supabaseUrl: string,
+  explicitIssuer?: string,
+): boolean {
+  if (typeof issuer !== 'string') return false;
+  const expected = explicitIssuer?.replace(/\/$/, '');
+  if (expected) return issuer === expected;
+  // `supabase functions serve` reaches Auth through kong, but local tokens name the host port.
+  if (supabaseUrl === LOCAL_SUPABASE_GATEWAY_URL) return LOCAL_AUTH_ISSUER_RE.test(issuer);
+  return issuer === `${supabaseUrl}/auth/v1`;
+}
+
 let authClient: ReturnType<typeof createClient> | undefined;
 let authClientKey: string | undefined;
 
@@ -155,7 +221,7 @@ export const verifySupabaseToken: IdentityVerifier = async token => {
 
     const c = data.claims;
     if (
-      c.iss !== `${url}/auth/v1` ||
+      !isAcceptedIssuer(c.iss, url, process.env.SUPACMS_AUTH_ISSUER) ||
       c.role !== 'authenticated' ||
       !c.sub ||
       !c.exp ||

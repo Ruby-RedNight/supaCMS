@@ -408,7 +408,7 @@ test('storage upload, info, download and remove execute outside any open DB tran
     (await req('POST', '/v1/assets', { id: 'stale-img', size: 10, mime_type: 'image/png' })).status,
     200,
   );
-  assert.equal((await req('POST', '/v1/assets/stale-img/abandon', {})).status, 200);
+  assert.equal((await req('DELETE', '/v1/assets/stale-img', {})).status, 200);
   await baseDb.query(
     "UPDATE cms.asset_cleanup SET remove_after = now() - interval '1 minute' WHERE asset_id = 'stale-img'",
   );

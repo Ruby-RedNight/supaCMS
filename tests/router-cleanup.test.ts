@@ -83,7 +83,7 @@ after(async () => {
   await baseDb.close();
 });
 
-test('POST /v1/changesets/:id/validate runs inside readTransaction, not write transaction', async () => {
+test('GET /v1/changesets/:id/review runs inside readTransaction, not write transaction', async () => {
   const app = createApp(spyDb, { rateLimit: 0 });
 
   const createModel = await app.request('/v1/models', {
@@ -114,19 +114,14 @@ test('POST /v1/changesets/:id/validate runs inside readTransaction, not write tr
   spy.writeTxCalls = 0;
   spy.readTxCalls = 0;
 
-  const validate = await app.request('/v1/changesets/cs-validate-read/validate', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${adminToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({}),
+  const validate = await app.request('/v1/changesets/cs-validate-read/review', {
+    headers: { Authorization: `Bearer ${adminToken}` },
   });
   assert.equal(validate.status, 200);
   const body = (await validate.json()) as any;
   assert.equal(body.valid, true);
-  assert.equal(spy.readTxCalls, 1, 'validate should use readTransaction');
-  assert.equal(spy.writeTxCalls, 0, 'validate must not use SERIALIZABLE write transaction');
+  assert.equal(spy.readTxCalls, 1, 'review should use readTransaction');
+  assert.equal(spy.writeTxCalls, 0, 'review must not use SERIALIZABLE write transaction');
 });
 
 test('GET /v1/entries/:id/references uses bounded SQL queries (no N+1) and enforces read_fields, models, and own_only', async () => {
@@ -279,8 +274,8 @@ test('GET /v1/entries/:id/references uses bounded SQL queries (no N+1) and enfor
   assert.equal(adminBody.outgoing.length, 12);
   assert.equal(adminBody.incoming.length, 10);
   // Strip extra joined columns check:
-  assert.deepEqual(Object.keys(adminBody.outgoing[0]).sort(), ['path', 'target_id']);
-  assert.deepEqual(Object.keys(adminBody.incoming[0]).sort(), ['entry_id', 'path']);
+  assert.deepEqual(Object.keys(adminBody.outgoing[0]).sort(), ['entry', 'path']);
+  assert.deepEqual(Object.keys(adminBody.incoming[0]).sort(), ['entry', 'path']);
   const handlerQueries = spy.queries.filter(q => q.includes('cms.entries') || q.includes('cms.revision_references'));
   assert.ok(handlerQueries.length <= 3, `Expected <= 3 SQL queries for references, got ${handlerQueries.length}`);
 
@@ -296,7 +291,7 @@ test('GET /v1/entries/:id/references uses bounded SQL queries (no N+1) and enfor
   assert.equal(scopedRefs.status, 200);
   const scopedBody = (await scopedRefs.json()) as any;
   assert.equal(scopedBody.outgoing.length, 5, 'only the 5 ownerA hub outgoing links on readable field');
-  assert.ok(scopedBody.outgoing.every((r: any) => r.target_id.startsWith('out-a-') && r.path.startsWith('/links')));
+  assert.ok(scopedBody.outgoing.every((r: any) => r.entry.startsWith('out-a-') && r.path.startsWith('/links')));
   assert.equal(scopedBody.incoming.length, 4, 'only the 4 ownerA incoming entries referencing via /links');
   assert.ok(scopedBody.incoming.every((r: any) => r.path.startsWith('/links')));
   const scopedRefQueries = spy.queries.filter(q => q.includes('cms.revision_references'));
@@ -430,8 +425,8 @@ test('POST /v1/maintenance/assets tolerates concurrent removal races while faili
     body: JSON.stringify({ id: 'race-asset-1', mime_type: 'image/png', size: 10 }),
   });
   assert.equal(createA1.status, 200);
-  const abandonA1 = await app.request('/v1/assets/race-asset-1/abandon', {
-    method: 'POST',
+  const abandonA1 = await app.request('/v1/assets/race-asset-1', {
+    method: 'DELETE',
     headers: headers(adminToken, true),
     body: JSON.stringify({}),
   });
@@ -471,8 +466,8 @@ test('POST /v1/maintenance/assets tolerates concurrent removal races while faili
     body: JSON.stringify({ id: 'genuine-fail-asset', mime_type: 'image/png', size: 10 }),
   });
   assert.equal(createA2.status, 200);
-  const abandonA2 = await app.request('/v1/assets/genuine-fail-asset/abandon', {
-    method: 'POST',
+  const abandonA2 = await app.request('/v1/assets/genuine-fail-asset', {
+    method: 'DELETE',
     headers: headers(adminToken, true),
     body: JSON.stringify({}),
   });

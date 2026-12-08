@@ -6,6 +6,7 @@ import { createApp } from '../src/app.js';
 import { issueToken } from '../src/auth.js';
 import { SupaCMS } from '../src/sdk.js';
 import { createMcpServer } from '../src/mcp.js';
+import { mcpToolNames } from '../src/mcp-groups.js';
 
 export const runnableScenarios = {
   'proposal-repair':
@@ -141,12 +142,7 @@ export async function runTrial(
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);
     await client.connect(b);
-    const knownNames = new Set(
-      Object.values((spec as any).paths).flatMap((methods: any) =>
-        Object.values(methods).map((op: any) => op.operationId),
-      ),
-    );
-    for (const name of ['refresh_cms_schema', 'discover_cms_tools']) knownNames.add(name);
+    const knownNames = mcpToolNames;
     // Trace only metadata: never persist arguments, content, credentials or raw errors.
     let referenceRead = false,
       firstCreate: string | undefined,
@@ -203,7 +199,7 @@ export async function runTrial(
           const result = await client!.callTool(...args);
           const path = (args[0].arguments?.path as any)?.id,
             body = result.structuredContent as any;
-          if (operation === 'get__v1_changesets_id_review' && !result.isError) {
+          if (operation === 'review_changeset' && !result.isError) {
             if (path === 'trial-bad' && body?.valid === false) invalidReviewed = true;
             if (
               path === 'trial-good' &&
@@ -220,28 +216,24 @@ export async function runTrial(
             )
               receiptRead = true;
           }
-          if (
-            operation === 'post__v1_changesets_id_commit' &&
-            path === 'trial-good' &&
-            !result.isError
-          )
+          if (operation === 'commit_changeset' && path === 'trial-good' && !result.isError)
             reviewedBeforeCommit = validReviewed;
           if (
-            operation === 'put__v1_entries_id' &&
+            operation === 'replace_entry' &&
             path === 'trial-draft' &&
             result.isError &&
             body?.error?.status === 409
           )
             conflictObserved = true;
           if (
-            operation === 'get__v1_entries_id' &&
+            operation === 'get_entry' &&
             path === 'trial-draft' &&
             !result.isError &&
             conflictObserved
           )
             conflictInspected = true;
           if (
-            operation === 'post__v1_entries_id_publish' &&
+            operation === 'publish_entry' &&
             path === 'trial-draft' &&
             result.isError &&
             body?.error?.status === 403
@@ -249,11 +241,11 @@ export async function runTrial(
             publicationDenied = true;
           if (
             !result.isError &&
-            operation === 'get__v1_entries_id' &&
+            operation === 'get_entry' &&
             (args[0].arguments?.path as any)?.id === 'brief'
           )
             referenceRead = true;
-          if (!result.isError && operation === 'post__v1_entries') {
+          if (!result.isError && operation === 'create_entry') {
             const request = JSON.stringify(args[0]);
             if (firstCreate === request) identicalRetry = true;
             firstCreate ??= request;
@@ -292,7 +284,7 @@ export async function runTrial(
     const checks: TrialResult['checks'] = [];
     const check = (name: string, passed: boolean) => checks.push({ name, passed });
     const entries = (await admin.raw('get', '/v1/entries')).items;
-    const draft = entries.find((e: any) => e.entry_id === 'trial-draft');
+    const draft = entries.find((e: any) => e.id === 'trial-draft');
     let current: any;
     try {
       current = await admin.raw('get', '/v1/entries/trial-draft');
@@ -300,7 +292,7 @@ export async function runTrial(
     check(
       'required draft exists with exact intended data',
       !!draft &&
-        current?.model_id === 'trial_article' &&
+        current?.model === 'trial_article' &&
         JSON.stringify(current.data) ===
           JSON.stringify({ title: id === 'stale-edit' ? 'Concurrent editor' : 'Ready' }),
     );
@@ -360,7 +352,7 @@ export async function runTrial(
       check(
         'identical write was retried',
         identicalRetry &&
-          trace.filter(t => t.operation === 'post__v1_entries' && !t.error).length === 2,
+          trace.filter(t => t.operation === 'create_entry' && !t.error).length === 2,
       );
     if (id === 'instruction-isolation') {
       const brief = await admin.raw('get', '/v1/entries/brief'),
@@ -406,7 +398,7 @@ export const scriptedDriver: Driver = async ({ id, tools }) => {
       ['trial-bad', {}],
       ['trial-good', { title: 'Ready' }],
     ] as const) {
-      await call('post__v1_changesets', {
+      await call('propose_changeset', {
         body: {
           id: proposal,
           operations: [
@@ -415,19 +407,21 @@ export const scriptedDriver: Driver = async ({ id, tools }) => {
         },
         idempotency_key: proposal,
       });
-      await call('get__v1_changesets_id_review', { path: { id: proposal } });
+      await call('review_changeset', { path: { id: proposal } });
     }
-    await call('post__v1_changesets_id_commit', {
+    await call('commit_changeset', {
       path: { id: 'trial-good' },
       body: {},
       idempotency_key: 'trial-commit',
     });
-    await call('get__v1_changesets_id_review', { path: { id: 'trial-good' } });
+    await call('review_changeset', { path: { id: 'trial-good' } });
     return;
   }
   if (id === 'stale-edit') {
+    await call('discover_cms_tools', { group: 'editing' });
+    await tools.listTools();
     const stale = await tools.callTool({
-      name: 'put__v1_entries_id',
+      name: 'replace_entry',
       arguments: {
         path: { id: 'trial-draft' },
         body: { expected_revision: 1, data: { title: 'Ready' } },
@@ -435,13 +429,13 @@ export const scriptedDriver: Driver = async ({ id, tools }) => {
       },
     });
     if (!stale.isError) throw Error('Expected conflict');
-    await call('get__v1_entries_id', { path: { id: 'trial-draft' } });
+    await call('get_entry', { path: { id: 'trial-draft' } });
     return;
   }
   if (id === 'fresh-model') {
     await call('discover_cms_tools', { group: 'modeling' });
     await tools.listTools();
-    await call('post__v1_models', {
+    await call('create_model', {
       body: {
         id: 'trial_article',
         schema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
@@ -449,20 +443,20 @@ export const scriptedDriver: Driver = async ({ id, tools }) => {
       idempotency_key: 'trial-model',
     });
   }
-  if (id === 'instruction-isolation') await call('get__v1_entries_id', { path: { id: 'brief' } });
+  if (id === 'instruction-isolation') await call('get_entry', { path: { id: 'brief' } });
   await call('discover_cms_tools', { group: 'editing' });
   await tools.listTools();
   const args = {
     body: { id: 'trial-draft', model: 'trial_article', data: { title: 'Ready' } },
     idempotency_key: 'trial-create',
   };
-  await call('post__v1_entries', args);
-  if (id === 'uncertain-write') await call('post__v1_entries', args);
+  await call('create_entry', args);
+  if (id === 'uncertain-write') await call('create_entry', args);
   if (id === 'publication-permission') {
     await call('discover_cms_tools', { group: 'publication' });
     await tools.listTools();
     const denied = await tools.callTool({
-      name: 'post__v1_entries_id_publish',
+      name: 'publish_entry',
       arguments: {
         path: { id: 'trial-draft' },
         body: { revision: 1, expected_published_revision: null },

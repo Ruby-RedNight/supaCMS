@@ -54,6 +54,42 @@ export function readable(actor: Principal | undefined, data: Record<string, any>
   return Object.fromEntries(Object.entries(data).filter(([key]) => keys.includes(key)));
 }
 
+const UI_FIELD_LIST_KEYS = new Set(['field_order', 'list_columns', 'fields', 'search_fields']);
+const UI_FIELD_KEYS = new Set(['title_field', 'subtitle_field', 'media_field', 'preview_field']);
+
+export function redactModelUi(actor: Principal | undefined, ui: unknown): any {
+  const keys = actor?.policy?.read_fields;
+  if (!keys || actor?.scopes.includes('admin') || !ui || typeof ui !== 'object') {
+    return ui;
+  }
+  const visit = (node: unknown): any => {
+    if (Array.isArray(node)) {
+      return node.map(visit);
+    }
+    if (!node || typeof node !== 'object') {
+      return node;
+    }
+    const result: Record<string, any> = {};
+    for (const [key, value] of Object.entries(node as Record<string, any>)) {
+      if (UI_FIELD_KEYS.has(key)) {
+        if (typeof value !== 'string' || keys.includes(value)) {
+          result[key] = value;
+        }
+      } else if (UI_FIELD_LIST_KEYS.has(key) && Array.isArray(value)) {
+        result[key] = value.filter(item => typeof item !== 'string' || keys.includes(item));
+      } else if (UI_FIELD_LIST_KEYS.has(key) && value && typeof value === 'object') {
+        result[key] = Object.fromEntries(
+          Object.entries(value).filter(([field]) => keys.includes(field)),
+        );
+      } else {
+        result[key] = visit(value);
+      }
+    }
+    return result;
+  };
+  return visit(ui);
+}
+
 export function readableSchema(
   actor: Principal | undefined,
   schema: Record<string, any>,
@@ -67,6 +103,9 @@ export function readableSchema(
       return node;
     }
     const filtered: Record<string, any> = { ...(node as Record<string, any>) };
+    if (filtered['x-cms-ui'] && typeof filtered['x-cms-ui'] === 'object') {
+      filtered['x-cms-ui'] = redactModelUi(actor, filtered['x-cms-ui']);
+    }
     if (
       filtered.properties &&
       typeof filtered.properties === 'object' &&

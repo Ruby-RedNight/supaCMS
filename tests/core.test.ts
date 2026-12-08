@@ -135,7 +135,7 @@ test('launch codes are one-use, including simultaneous exchange', async () => {
 });
 test('revocation and expiration are enforced on every preview read', async () => {
   const revoked = await preview('preview-root');
-  assert.equal((await req('POST', `/v1/preview-sessions/${revoked.id}/revoke`, {})).status, 200);
+  assert.equal((await req('DELETE', `/v1/preview-sessions/${revoked.id}`, {})).status, 200);
   assert.equal((await req('GET', '/v1/preview/content/preview-root', undefined, revoked.token)).status, 401);
   const expired = await preview('preview-root');
   await db.query("UPDATE cms.preview_sessions SET expires_at=now()-interval '1 second' WHERE id=$1", [expired.id]);
@@ -168,7 +168,8 @@ test('OpenAPI describes every core operation and credential boundary', async () 
   const spec = (await req('GET', '/openapi.json', undefined, null)).body;
   assert.equal(spec.openapi, '3.1.0');
   assert.ok(spec.paths['/v1/models'].post.requestBody);
-  assert.deepEqual(spec.paths['/v1/content/{id}'].get.security, []);
+  assert.deepEqual(spec.paths['/v1/content/{id}'].get.security, [{}, { managementToken: [] }, { supabaseAuth: [] }]);
+  for (const legacy of ['/v1/changesets/{id}/diff', '/v1/changesets/{id}/validate', '/v1/entries/{id}/patch', '/v1/credentials/{id}/revoke', '/v1/assets/{id}/abandon']) assert.equal(spec.paths[legacy], undefined, legacy);
   assert.deepEqual(spec.paths['/v1/preview/content/{id}'].get.security, [{ previewToken: [] }]);
 });
 
@@ -179,9 +180,9 @@ test('changesets expose a stable diff, validate without writes, and commit once'
     { action: 'entry.create', entry: 'batch-new', model: 'page', data: { heading: 'New entry' } },
   ];
   assert.equal((await req('POST', '/v1/changesets', { id: 'batch-success', operations })).status, 200);
-  const diff = await req('GET', '/v1/changesets/batch-success/diff');
-  assert.deepEqual(diff.body.entries[0].changes, [{ op: 'replace', path: '/heading', before: 'Before', after: 'After' }]);
-  assert.equal((await req('POST', '/v1/changesets/batch-success/validate', {})).body.valid, true);
+  const review = await req('GET', '/v1/changesets/batch-success/review');
+  assert.deepEqual(review.body.changes[0].diff, [{ op: 'replace', path: '/heading', before: 'Before', after: 'After' }]);
+  assert.equal(review.body.valid, true);
   assert.equal((await req('GET', '/v1/entries/batch-new')).status, 404);
   assert.equal((await req('GET', '/v1/entries/batch-existing')).body.revision, 1);
   const committed = await req('POST', '/v1/changesets/batch-success/commit', {});
@@ -196,7 +197,7 @@ test('invalid changeset data rejects every operation without partial writes', as
     { action: 'entry.replace', entry: 'batch-valid', expected_revision: 1, data: { heading: 'Should roll back' } },
     { action: 'entry.replace', entry: 'batch-invalid', expected_revision: 1, data: { heading: 123 } },
   ] });
-  const validated = await req('POST', '/v1/changesets/invalid-batch/validate', {});
+  const validated = await req('GET', '/v1/changesets/invalid-batch/review');
   assert.equal(validated.body.valid, false);
   assert.equal(validated.body.errors[0].index, 1);
   assert.equal((await req('POST', '/v1/changesets/invalid-batch/commit', {})).status, 422);
@@ -209,11 +210,11 @@ test('commit rechecks concurrency even after successful validation', async () =>
     { action: 'entry.create', entry: 'must-not-create', model: 'page', data: { heading: 'Absent' } },
     { action: 'entry.replace', entry: 'batch-race', expected_revision: 1, data: { heading: 'Stale edit' } },
   ] });
-  assert.equal((await req('POST', '/v1/changesets/stale-batch/validate', {})).body.valid, true);
+  assert.equal((await req('GET', '/v1/changesets/stale-batch/review')).body.valid, true);
   await req('PUT', '/v1/entries/batch-race', { expected_revision: 1, data: { heading: 'Other writer' } });
   assert.equal((await req('POST', '/v1/changesets/stale-batch/commit', {})).status, 409);
   assert.equal((await req('GET', '/v1/entries/must-not-create')).status, 404);
-  assert.equal((await req('GET', '/v1/changesets/stale-batch/diff')).body.entries[1].changes[0].before, 'Original');
+  assert.equal((await req('GET', '/v1/changesets/stale-batch/review')).body.changes[1].diff[0].before, 'Original');
 });
 test('schema changes invalidate a proposed batch even if still compatible', async () => {
   await req('POST', '/v1/models', { id: 'batch-schema', schema });
@@ -267,7 +268,7 @@ test('release preview rejects moving modes and out-of-scope roots', async () => 
 });
 test('immutable workflow payloads cannot be changed after review', async () => {
   await assert.rejects(db.query("UPDATE cms.changesets SET operations='[]' WHERE id='stale-batch'"), /immutable_workflow/);
-  await assert.rejects(db.query("UPDATE cms.releases SET baseline='{}' WHERE id='stale-release'"), /immutable_workflow/);
+  await assert.rejects(db.query("UPDATE cms.releases SET baseline_version=0 WHERE id='stale-release'"), /immutable_workflow/);
   await assert.rejects(db.query("UPDATE cms.release_entries SET revision=1 WHERE release_id='stale-release'"), /immutable_record/);
 });
 test('batch limits, duplicate entries and recursive schemas are rejected', async () => {
@@ -280,7 +281,7 @@ test('paginated delivery lists omit drafts and provide usable cursors', async ()
   const first = await req('GET', '/v1/content?limit=2', undefined, null);
   assert.equal(first.status, 200); assert.equal(first.body.items.length, 2);
   const second = await req('GET', `/v1/content?limit=2&after=${first.body.next_cursor}`, undefined, null);
-  assert.ok(second.body.items.every((e: any) => e.entry_id > first.body.next_cursor));
+  assert.ok(second.body.items.every((e: any) => e.id > first.body.next_cursor));
   assert.equal((await req('GET', '/v1/content?limit=101', undefined, null)).status, 422);
 });
 
@@ -359,8 +360,8 @@ test('schedules support idempotent creation, versioned rescheduling and cancella
   assert.equal((await schedule(name)).status, 409);
   const changed = await schedule(name, admin, futureTime(), 1);
   assert.equal(changed.body.version, 2);
-  assert.equal((await req('POST', `/v1/releases/${name}/schedule/cancel`, { expected_version: 1 })).status, 409);
-  const cancelled = await req('POST', `/v1/releases/${name}/schedule/cancel`, { expected_version: 2 });
+  assert.equal((await req('DELETE', `/v1/releases/${name}/schedule`, { expected_version: 1 })).status, 409);
+  const cancelled = await req('DELETE', `/v1/releases/${name}/schedule`, { expected_version: 2 });
   assert.equal(cancelled.body.status, 'cancelled'); assert.equal(cancelled.body.version, 3);
   await makeDue(name);
   assert.equal(await processDueRelease(db), null);

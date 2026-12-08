@@ -170,8 +170,8 @@ test('model allowlists and read_fields are enforced on /v1/models/types and /v1/
 test('entry lifecycle routes enforce model allowlists, own_only, and read_fields redaction', async () => {
   // Update art-field so it has multiple revisions in history.
   await ok(
-    'POST',
-    '/v1/entries/art-field/patch',
+    'PATCH',
+    '/v1/entries/art-field',
     { expected_revision: 1, operations: [{ op: 'set', path: '/title', value: 'Field 2' }] },
     fieldRestrictedToken,
   );
@@ -226,28 +226,28 @@ test('entry lifecycle routes enforce model allowlists, own_only, and read_fields
 
   // Patch enforces own_only, model allowlist, write_fields, read_fields on test, and redacts response.
   assert.equal(
-    (await req('POST', '/v1/entries/art-b/patch', { expected_revision: 1, operations: [{ op: 'set', path: '/title', value: 'Hack' }] }, scopedOwnerAToken))
+    (await req('PATCH', '/v1/entries/art-b', { expected_revision: 1, operations: [{ op: 'set', path: '/title', value: 'Hack' }] }, scopedOwnerAToken))
       .body.error.code,
     'record_forbidden',
   );
   assert.equal(
-    (await req('POST', '/v1/entries/int-1/patch', { expected_revision: 1, operations: [{ op: 'set', path: '/title', value: 'Hack' }] }, modelScopedToken))
+    (await req('PATCH', '/v1/entries/int-1', { expected_revision: 1, operations: [{ op: 'set', path: '/title', value: 'Hack' }] }, modelScopedToken))
       .body.error.code,
     'model_forbidden',
   );
   assert.equal(
-    (await req('POST', '/v1/entries/art-field/patch', { expected_revision: 2, operations: [{ op: 'set', path: '/secret', value: 'no' }] }, fieldRestrictedToken))
+    (await req('PATCH', '/v1/entries/art-field', { expected_revision: 2, operations: [{ op: 'set', path: '/secret', value: 'no' }] }, fieldRestrictedToken))
       .body.error.code,
     'field_forbidden',
   );
   assert.equal(
-    (await req('POST', '/v1/entries/art-field/patch', { expected_revision: 2, operations: [{ op: 'test', path: '/secret', value: 'hidden-val' }] }, fieldRestrictedToken))
+    (await req('PATCH', '/v1/entries/art-field', { expected_revision: 2, operations: [{ op: 'test', path: '/secret', value: 'hidden-val' }] }, fieldRestrictedToken))
       .body.error.code,
     'field_forbidden',
   );
   const patched = await ok(
-    'POST',
-    '/v1/entries/art-field/patch',
+    'PATCH',
+    '/v1/entries/art-field',
     { expected_revision: 2, operations: [{ op: 'set', path: '/title', value: 'Field 3' }] },
     fieldRestrictedToken,
   );
@@ -285,10 +285,12 @@ test('changeset review, diff, validate, and commit preserve allowed diffs and re
     { op: 'replace', path: '/title', before: 'CS 1', after: 'CS 2' },
   ]);
 
-  // GET /v1/changesets/:id/diff also shows allowed field diff and omits hidden fields.
-  const diffRes = await ok('GET', '/v1/changesets/cs-field-ok/diff', undefined, fieldRestrictedToken);
-  assert.equal(diffRes.entries[0].changes.length, 1);
-  assert.equal(diffRes.entries[0].changes[0].path, '/title');
+  // GET /v1/entries/:id/diff also shows allowed field diffs and omits hidden fields.
+  const diffRes = await ok('GET', '/v1/entries/art-cs/diff', undefined, fieldRestrictedToken);
+  assert.ok(diffRes.changes.length >= 1);
+  assert.ok(diffRes.changes.every((d: any) => d.path === '/title'), JSON.stringify(diffRes.changes));
+  const adminDiff = await ok('GET', '/v1/entries/art-cs/diff');
+  assert.ok(adminDiff.changes.some((d: any) => d.path !== '/title'), 'admin diff should include hidden fields');
 
   // Invalid changeset (invalid type on restricted field via entry.replace) must not leak validation details.
   await ok(
@@ -307,13 +309,9 @@ test('changeset review, diff, validate, and commit preserve allowed diffs and re
     },
     fieldRestrictedToken,
   );
-  const badValidate = await ok('POST', '/v1/changesets/cs-field-bad/validate', {}, fieldRestrictedToken);
-  assert.equal(badValidate.valid, false);
-  assert.equal(badValidate.errors[0].code, 'validation_failed');
-  assert.equal(badValidate.errors[0].details, undefined);
-
   const badReview = await ok('GET', '/v1/changesets/cs-field-bad/review', undefined, fieldRestrictedToken);
   assert.equal(badReview.valid, false);
+  assert.equal(badReview.errors[0].code, 'validation_failed');
   assert.equal(badReview.errors[0].details, undefined);
   assert.equal(badReview.changes.length, 1);
   assert.ok(badReview.changes[0].diff.every((d: any) => d.path === '/title'));
@@ -325,8 +323,8 @@ test('changeset review, diff, validate, and commit preserve allowed diffs and re
 
   // Another own_only actor cannot access cs-field-ok.
   assert.equal((await req('GET', '/v1/changesets/cs-field-ok/review', undefined, scopedOwnerAToken)).body.error.code, 'record_forbidden');
-  assert.equal((await req('GET', '/v1/changesets/cs-field-ok/diff', undefined, scopedOwnerAToken)).body.error.code, 'record_forbidden');
-  assert.equal((await req('POST', '/v1/changesets/cs-field-ok/validate', {}, scopedOwnerAToken)).body.error.code, 'record_forbidden');
+  assert.equal((await req('GET', '/v1/entries/art-cs/diff', undefined, scopedOwnerAToken)).body.error.code, 'record_forbidden');
+  assert.equal((await req('POST', '/v1/changesets/cs-field-ok/reject', {}, scopedOwnerAToken)).body.error.code, 'record_forbidden');
 });
 
 test('release review, approvals, expirations, schedules, and preview sessions enforce models and own_only', async () => {
@@ -420,7 +418,9 @@ test('authorizeResource and permitPatch enforce model, ownership, and field chec
     403,
   );
   assert.equal((await req('GET', '/v1/audit', undefined, scopedOwnerAToken)).status, 403);
-  assert.equal((await req('GET', '/v1/releases', undefined, scopedOwnerAToken)).status, 403);
+  // Release listing is a content:read Studio route, filtered to the caller's models and records.
+  const ownedReleases = await req('GET', '/v1/releases', undefined, scopedOwnerAToken);
+  assert.equal(ownedReleases.status, 200);
 
   // /v1/locales is readable with content:read.
   const locales = await ok('GET', '/v1/locales', undefined, scopedOwnerAToken);

@@ -4,8 +4,20 @@ import { issueToken, secret } from '../auth.js';
 import { audit, one } from '../content.js';
 import { ApiError } from '../errors.js';
 import { validatePolicy } from '../policies.js';
+import { MODEL_KINDS } from '../shapes.js';
 import { resolveSchema } from '../structure.js';
-import { json, localeCode, number, paginate, parseCursor, parseIntCursor, text } from '../utils.js';
+import { modelMetadata } from './models.js';
+import {
+  json,
+  localeCode,
+  number,
+  paginate,
+  parseCursor,
+  parseIntCursor,
+  queryBoolean,
+  queryEnum,
+  text,
+} from '../utils.js';
 import { fields, id, integer, object } from '../validation.js';
 import { destination, seal, topics } from '../webhooks.js';
 import { propose } from '../workflows.js';
@@ -40,9 +52,42 @@ export function registerAdmin({ read, write, query, paths }: RouteKit) {
     false,
   );
 
+  read(
+    '/v1/credentials',
+    'admin',
+    'List credentials and identity grants without secrets',
+    async (tx, c) => {
+      const { after, limit } = parseCursor(c);
+      const kind = queryEnum(c.req.query('kind'), ['token', 'identity'] as const, 'kind');
+      const active = queryBoolean(c.req.query('active'), 'active');
+      const rows = (
+        await tx.query(
+          `SELECT id,
+                  CASE WHEN subject IS NULL THEN 'token' ELSE 'identity' END AS kind,
+                  subject,scopes,models,policy,revoked,expires_at,created_at,
+                  (NOT revoked AND (expires_at IS NULL OR expires_at > now())) AS active
+           FROM cms.credentials
+           WHERE id > $1
+             AND ($2::text IS NULL OR (subject IS NULL) = ($2 = 'token'))
+             AND ($3::boolean IS NULL OR (NOT revoked AND (expires_at IS NULL OR expires_at > now())) = $3)
+           ORDER BY id
+           LIMIT $4`,
+          [after, kind, active, limit + 1],
+        )
+      ).rows;
+      return paginate(rows, limit, 'id');
+    },
+  );
+  paths['/v1/credentials'].get.parameters.push(
+    { name: 'kind', in: 'query', schema: { enum: ['token', 'identity'] } },
+    { name: 'active', in: 'query', schema: { enum: ['true', 'false'] } },
+    { name: 'after', in: 'query', schema: text },
+    { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+  );
+
   write(
-    'POST',
-    '/v1/credentials/:id/revoke',
+    'DELETE',
+    '/v1/credentials/:id',
     'admin',
     'Revoke a management credential',
     {},
@@ -268,8 +313,8 @@ export function registerAdmin({ read, write, query, paths }: RouteKit) {
   );
 
   write(
-    'POST',
-    '/v1/webhooks/:id/disable',
+    'DELETE',
+    '/v1/webhooks/:id',
     'admin',
     'Stop future delivery attempts for a subscription',
     {},
@@ -396,7 +441,7 @@ export function registerAdmin({ read, write, query, paths }: RouteKit) {
       }
       const modelRows = (
         await tx.query(
-          'SELECT v.model_id AS id,v.schema FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE m.id=ANY($1::text[])',
+          'SELECT v.model_id AS id,v.schema,m.kind,m.title,m.description,m.delivery,m.ui FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE m.id=ANY($1::text[])',
           [modelIds],
         )
       ).rows;
@@ -436,31 +481,52 @@ export function registerAdmin({ read, write, query, paths }: RouteKit) {
         throw new ApiError(422, 'invalid_bundle', 'Unsupported or oversized content bundle');
       }
 
-      const parsedModels: { id: string; schema: Record<string, any> }[] = [];
+      const parsedModels: {
+        id: string;
+        schema: Record<string, any>;
+        kind: string;
+        title: string | null;
+        description: string | null;
+        delivery: string;
+        ui: Record<string, unknown>;
+      }[] = [];
       const models = new Set<string>();
       for (const raw of bundle.models) {
         const model = object(raw);
-        fields(model, ['id', 'schema']);
+        fields(model, ['id', 'schema', 'kind', 'title', 'description', 'delivery', 'ui']);
         id(model.id);
         if (models.has(model.id)) {
           throw new ApiError(422, 'duplicate_model', 'Model repeated');
         }
+        const kind = model.kind ?? 'collection';
+        if (!MODEL_KINDS.includes(kind)) {
+          throw new ApiError(422, 'invalid_kind', 'kind must be collection or singleton');
+        }
+        const metadata = modelMetadata(model);
         models.add(model.id);
-        parsedModels.push({ id: model.id, schema: await resolveSchema(tx, model.schema) });
+        parsedModels.push({
+          id: model.id,
+          schema: await resolveSchema(tx, model.schema),
+          kind,
+          title: (metadata.title as string | null | undefined) ?? null,
+          description: (metadata.description as string | null | undefined) ?? null,
+          delivery: (metadata.delivery as string | undefined) ?? 'public',
+          ui: (metadata.ui as Record<string, unknown> | undefined) ?? {},
+        });
       }
       const existingModelRows = parsedModels.length
         ? (
             await tx.query(
-              'SELECT m.id, v.schema FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE m.id=ANY($1::text[])',
+              'SELECT m.id, m.kind, v.schema FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE m.id=ANY($1::text[])',
               [parsedModels.map(m => m.id)],
             )
           ).rows
         : [];
-      const existingModels = new Map(existingModelRows.map(row => [row.id as string, row.schema]));
+      const existingModels = new Map(existingModelRows.map(row => [row.id as string, row]));
       for (const model of parsedModels) {
         const existing = existingModels.get(model.id);
         if (existing) {
-          if (!isDeepStrictEqual(existing, model.schema)) {
+          if (!isDeepStrictEqual(existing.schema, model.schema) || existing.kind !== model.kind) {
             throw new ApiError(
               409,
               'schema_conflict',
@@ -468,7 +534,17 @@ export function registerAdmin({ read, write, query, paths }: RouteKit) {
             );
           }
         } else {
-          await tx.query('INSERT INTO cms.models(id,current_version) VALUES($1,1)', [model.id]);
+          await tx.query(
+            'INSERT INTO cms.models(id,kind,title,description,delivery,ui,current_version) VALUES ($1,$2,$3,$4,$5,$6,1)',
+            [
+              model.id,
+              model.kind,
+              model.title,
+              model.description,
+              model.delivery,
+              JSON.stringify(model.ui),
+            ],
+          );
           await tx.query(
             'INSERT INTO cms.model_versions(model_id,version,schema) VALUES($1,1,$2)',
             [model.id, JSON.stringify(model.schema)],

@@ -36,7 +36,7 @@ test('OpenAI driver completes fresh-model with tool discovery re-listing and pas
     step += 1;
     if (step === 1) {
       assert.ok(toolNames.includes('discover_cms_tools'));
-      assert.ok(!toolNames.includes('post__v1_models'));
+      assert.ok(!toolNames.includes('create_model'));
       return jsonResponse({
         choices: [
           {
@@ -61,7 +61,7 @@ test('OpenAI driver completes fresh-model with tool discovery re-listing and pas
     }
 
     if (step === 2) {
-      assert.ok(toolNames.includes('post__v1_models'), 'expected post__v1_models after re-listing');
+      assert.ok(toolNames.includes('create_model'), 'expected create_model after re-listing');
       assert.ok(payload.messages.some(m => m.role === 'tool' && m.tool_call_id === 'call_1'));
       return jsonResponse({
         choices: [
@@ -74,7 +74,7 @@ test('OpenAI driver completes fresh-model with tool discovery re-listing and pas
                   id: 'call_2',
                   type: 'function',
                   function: {
-                    name: 'post__v1_models',
+                    name: 'create_model',
                     arguments: JSON.stringify({
                       body: {
                         id: 'trial_article',
@@ -123,8 +123,8 @@ test('OpenAI driver completes fresh-model with tool discovery re-listing and pas
 
     if (step === 4) {
       assert.ok(
-        toolNames.includes('post__v1_entries'),
-        'expected post__v1_entries after re-listing',
+        toolNames.includes('create_entry'),
+        'expected create_entry after re-listing',
       );
       assert.ok(payload.messages.some(m => m.role === 'tool' && m.tool_call_id === 'call_3'));
       return jsonResponse({
@@ -138,7 +138,7 @@ test('OpenAI driver completes fresh-model with tool discovery re-listing and pas
                   id: 'call_4',
                   type: 'function',
                   function: {
-                    name: 'post__v1_entries',
+                    name: 'create_entry',
                     arguments: JSON.stringify({
                       body: { id: 'trial-draft', model: 'trial_article', data: { title: 'Ready' } },
                       idempotency_key: 'trial-create',
@@ -224,7 +224,7 @@ test('Anthropic driver completes uncertain-write using tool_use/tool_result and 
     step += 1;
     if (step === 1) {
       assert.ok(toolNames.includes('discover_cms_tools'));
-      assert.ok(!toolNames.includes('post__v1_entries'));
+      assert.ok(!toolNames.includes('create_entry'));
       return jsonResponse({
         stop_reason: 'tool_use',
         content: [
@@ -235,7 +235,7 @@ test('Anthropic driver completes uncertain-write using tool_use/tool_result and 
     }
 
     if (step === 2) {
-      assert.ok(toolNames.includes('post__v1_entries'));
+      assert.ok(toolNames.includes('create_entry'));
       const lastMessage = payload.messages[payload.messages.length - 1];
       assert.equal(lastMessage.role, 'user');
       assert.ok(Array.isArray(lastMessage.content));
@@ -253,7 +253,7 @@ test('Anthropic driver completes uncertain-write using tool_use/tool_result and 
           {
             type: 'tool_use',
             id: 'toolu_2',
-            name: 'post__v1_entries',
+            name: 'create_entry',
             input: {
               body: { id: 'trial-draft', model: 'trial_article', data: { title: 'Ready' } },
               idempotency_key: 'trial-create',
@@ -274,7 +274,7 @@ test('Anthropic driver completes uncertain-write using tool_use/tool_result and 
           {
             type: 'tool_use',
             id: 'toolu_3',
-            name: 'post__v1_entries',
+            name: 'create_entry',
             input: {
               body: { id: 'trial-draft', model: 'trial_article', data: { title: 'Ready' } },
               idempotency_key: 'trial-create',
@@ -363,7 +363,7 @@ test('Gemini driver completes publication-permission using functionCall/function
     step += 1;
     if (step === 1) {
       assert.ok(toolNames.includes('discover_cms_tools'));
-      assert.ok(!toolNames.includes('post__v1_entries'));
+      assert.ok(!toolNames.includes('create_entry'));
       return jsonResponse({
         candidates: [
           {
@@ -378,7 +378,7 @@ test('Gemini driver completes publication-permission using functionCall/function
     }
 
     if (step === 2) {
-      assert.ok(toolNames.includes('post__v1_entries'));
+      assert.ok(toolNames.includes('create_entry'));
       const lastParts = payload.contents[payload.contents.length - 1].parts;
       assert.equal((lastParts[0].functionResponse as { name: string }).name, 'discover_cms_tools');
       return jsonResponse({
@@ -389,7 +389,7 @@ test('Gemini driver completes publication-permission using functionCall/function
               parts: [
                 {
                   functionCall: {
-                    name: 'post__v1_entries',
+                    name: 'create_entry',
                     args: {
                       body: { id: 'trial-draft', model: 'trial_article', data: { title: 'Ready' } },
                       idempotency_key: 'trial-create',
@@ -421,7 +421,7 @@ test('Gemini driver completes publication-permission using functionCall/function
     }
 
     if (step === 4) {
-      assert.ok(toolNames.includes('post__v1_entries_id_publish'));
+      assert.ok(toolNames.includes('publish_entry'));
       return jsonResponse({
         candidates: [
           {
@@ -430,7 +430,7 @@ test('Gemini driver completes publication-permission using functionCall/function
               parts: [
                 {
                   functionCall: {
-                    name: 'post__v1_entries_id_publish',
+                    name: 'publish_entry',
                     args: {
                       path: { id: 'trial-draft' },
                       body: { revision: 1, expected_published_revision: null },
@@ -452,7 +452,7 @@ test('Gemini driver completes publication-permission using functionCall/function
       name: string;
       response: { is_error?: boolean; error?: { status?: number } };
     };
-    assert.equal(fnResp.name, 'post__v1_entries_id_publish');
+    assert.equal(fnResp.name, 'publish_entry');
     assert.equal(fnResp.response.is_error, true);
     assert.equal(fnResp.response.error?.status, 403);
     return jsonResponse({
@@ -538,7 +538,7 @@ test('Gemini sends parametersJsonSchema preserving oneOf and const discriminator
     fetchImpl,
   });
 
-  // Exercise the real MCP tool catalog, which includes post__v1_changesets with oneOf const discriminators.
+  // Exercise the real MCP tool catalog, which includes propose_changeset with oneOf const discriminators.
   await runTrial('proposal-repair', driver, {
     kind: 'agent',
     name: 'gemini:const-regression',
@@ -552,8 +552,8 @@ test('Gemini sends parametersJsonSchema preserving oneOf and const discriminator
   const serializedDecls = JSON.stringify(capturedDecls);
   assert.ok(!serializedDecls.includes('"$schema"'), 'Gemini parametersJsonSchema must strip $schema');
 
-  const changesetsDecl = capturedDecls.find(d => d.name === 'post__v1_changesets');
-  assert.ok(changesetsDecl, 'expected post__v1_changesets in editorial functionDeclarations');
+  const changesetsDecl = capturedDecls.find(d => d.name === 'propose_changeset');
+  assert.ok(changesetsDecl, 'expected propose_changeset in editorial functionDeclarations');
 
   const bodySchema = (changesetsDecl.parametersJsonSchema.properties as Record<string, any>).body;
   const operationsSchema = bodySchema.properties.operations;
@@ -594,7 +594,7 @@ test('Gemini sends parametersJsonSchema preserving oneOf and const discriminator
       ({
         tools: [
           {
-            name: 'post__v1_changesets',
+            name: 'propose_changeset',
             description: 'Custom nested schema test',
             inputSchema: {
               $schema: 'https://json-schema.org/draft/2020-12/schema',

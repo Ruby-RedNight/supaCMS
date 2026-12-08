@@ -48,23 +48,32 @@ test('SDK treats non-JSON server responses as structured transport failures',asy
 });
 test('MCP discovers the full contract with write preconditions and scope descriptions',async()=>{
  const tools=(await client.listTools()).tools;
- assert.ok(tools.length>40);const create=tools.find(t=>t.name==='post__v1_entries')!;assert.ok(create.inputSchema.required?.includes('idempotency_key'));assert.match(create.description!,/content:write/);
- assert.ok(tools.some(t=>t.name==='post__v1_releases_id_expiration'));assert.ok(tools.some(t=>t.name==='post__v1_assets_id_finalize'));
- assert.equal(tools.find(t=>t.name==='get__v1_entries_id')?.annotations?.readOnlyHint,true);
+ assert.ok(tools.length>40);const create=tools.find(t=>t.name==='create_entry')!;assert.ok(create.inputSchema.properties?.idempotency_key);assert.ok(!create.inputSchema.required?.includes('idempotency_key'));assert.match(create.description!,/content:write/);
+ assert.ok(tools.some(t=>t.name==='schedule_release_expiration'));assert.ok(tools.some(t=>t.name==='finalize_asset'));
+ assert.equal(tools.find(t=>t.name==='get_entry')?.annotations?.readOnlyHint,true);
 });
 test('MCP creates structured content and idempotent retries do not create revisions',async()=>{
  const args={body:{id:'mcp-entry',model:'page',data:{title:'Agent content'}},idempotency_key:'mcp-create'};
- const result=await client.callTool({name:'post__v1_entries',arguments:args});assert.ok(!result.isError);assert.equal((result.structuredContent as any).revision,1);
- const again=await client.callTool({name:'post__v1_entries',arguments:args});assert.deepEqual(again.structuredContent,result.structuredContent);
+ const result=await client.callTool({name:'create_entry',arguments:args});assert.ok(!result.isError);assert.equal((result.structuredContent as any).revision,1);
+ const again=await client.callTool({name:'create_entry',arguments:args});assert.deepEqual(again.structuredContent,result.structuredContent);
 });
 test('MCP reports API permission errors and cannot publish with a drafting token',async()=>{
- const result=await client.callTool({name:'post__v1_entries_id_publish',arguments:{path:{id:'mcp-entry'},body:{revision:1,expected_published_revision:null},idempotency_key:'mcp-publish'}});
+ const result=await client.callTool({name:'publish_entry',arguments:{path:{id:'mcp-entry'},body:{revision:1,expected_published_revision:null},idempotency_key:'mcp-publish'}});
  assert.equal(result.isError,true);assert.equal((result.structuredContent as any).error.code,'forbidden');
 });
-test('MCP rejects missing idempotency keys and unexpected arguments before calling API',async()=>{
- for(const args of [{body:{id:'mcp-bad',model:'page',data:{title:'Bad'}}},{body:{id:'mcp-bad',model:'page',data:{title:'Bad'}},idempotency_key:'bad',url:'https://evil.example'}]){
-  const result=await client.callTool({name:'post__v1_entries',arguments:args});assert.equal(result.isError,true);assert.equal((result.structuredContent as any).error.code,'invalid_arguments');
+test('MCP rejects malformed idempotency keys and unexpected arguments before calling API',async()=>{
+ const body={id:'mcp-bad',model:'page',data:{title:'Bad'}};
+ for(const args of [{body,idempotency_key:''},{body,idempotency_key:' padded'},{body,idempotency_key:'trailing '},{body,idempotency_key:'caf\u00e9'},{body,idempotency_key:'line\nbreak'},{body,idempotency_key:'k'.repeat(121)},{body,idempotency_key:'bad',url:'https://evil.example'}]){
+  const result=await client.callTool({name:'create_entry',arguments:args});assert.equal(result.isError,true);assert.equal((result.structuredContent as any).error.code,'invalid_arguments');
  }
+ await assert.rejects(sdk.raw('get','/v1/entries/mcp-bad'),(e:any)=>e.status===404);
+});
+test('MCP generates a fresh idempotency key per call when one is omitted',async()=>{
+ const body={model:'page',data:{title:'Generated key'}};
+ const first=await client.callTool({name:'create_entry',arguments:{body}});const second=await client.callTool({name:'create_entry',arguments:{body}});
+ assert.notEqual(first.isError,true);assert.notEqual(second.isError,true);assert.notEqual((first.structuredContent as any).id,(second.structuredContent as any).id);
+ const explicit={body:{id:'mcp-keyed',model:'page',data:{title:'Keyed'}},idempotency_key:'k'.repeat(120)};
+ assert.deepEqual((await client.callTool({name:'create_entry',arguments:explicit})).structuredContent,(await client.callTool({name:'create_entry',arguments:explicit})).structuredContent);
 });
 test('MCP returns a structured unknown tool error',async()=>{
  const result=await client.callTool({name:'unknown_cms_tool',arguments:{}});assert.equal(result.isError,true);assert.equal((result.structuredContent as any).error.code,'unknown_tool');

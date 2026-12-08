@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "supaCMS",
-    "version": "0.1.0",
-    "description": "Single-project content and preview API. Published delivery is public. Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords."
+    "version": "1.0.0",
+    "description": "Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords."
   },
   "paths": {
     "/v1/content-version": {
@@ -239,6 +239,39 @@
                   "id": {
                     "type": "string"
                   },
+                  "kind": {
+                    "enum": [
+                      "collection",
+                      "singleton"
+                    ],
+                    "default": "collection"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
+                  "delivery": {
+                    "enum": [
+                      "public",
+                      "authenticated",
+                      "private"
+                    ],
+                    "default": "public"
+                  },
+                  "ui": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
                   "schema": {
                     "type": "object",
                     "additionalProperties": true
@@ -246,6 +279,220 @@
                 },
                 "required": [
                   "id",
+                  "schema"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models/{id}": {
+      "patch": {
+        "operationId": "patch__v1_models_id",
+        "summary": "Update model metadata (title, description, delivery, ui) without a schema version",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "schema:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
+                  "delivery": {
+                    "enum": [
+                      "public",
+                      "authenticated",
+                      "private"
+                    ]
+                  },
+                  "ui": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models/{id}/versions": {
+      "get": {
+        "operationId": "get__v1_models_id_versions",
+        "summary": "List immutable schema versions of a model, newest first",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelVersions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__v1_models_id_versions",
+        "summary": "Create a schema version; existing revisions retain their original schema",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "schema:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "expected_version",
                   "schema"
                 ]
               }
@@ -328,10 +575,89 @@
         }
       }
     },
+    "/v1/models/types": {
+      "get": {
+        "operationId": "get__v1_models_types",
+        "summary": "Generate TypeScript from the current allowed model schemas",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTypes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models/{id}/contract": {
+      "get": {
+        "operationId": "get__v1_models_id_contract",
+        "summary": "Discover a model-specific entry creation schema for agents",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelContract"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/entries": {
       "get": {
         "operationId": "get__v1_entries",
-        "summary": "List draft entries with cursor pagination",
+        "summary": "List draft entries with filters and cursor pagination",
         "security": [
           {
             "managementToken": []
@@ -362,6 +688,43 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "draft",
+                "published",
+                "draft_changes",
+                "archived"
+              ]
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "translation_key",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "id",
+                "updated_at"
+              ],
+              "default": "id"
+            }
           }
         ],
         "responses": {
@@ -389,7 +752,7 @@
       },
       "post": {
         "operationId": "post__v1_entries",
-        "summary": "Create an unpublished entry",
+        "summary": "Create an unpublished entry; singleton IDs default to the model ID",
         "security": [
           {
             "managementToken": []
@@ -428,7 +791,6 @@
                   }
                 },
                 "required": [
-                  "id",
                   "model",
                   "data"
                 ]
@@ -442,141 +804,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Revision"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/content": {
-      "get": {
-        "operationId": "get__v1_content",
-        "summary": "List published entries with cursor pagination",
-        "security": [],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "model",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EntryPage"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/models/{id}/versions": {
-      "post": {
-        "operationId": "post__v1_models_id_versions",
-        "summary": "Create a schema version; existing revisions retain their original schema",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "schema:write",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "expected_version": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "schema": {
-                    "type": "object",
-                    "additionalProperties": true
-                  }
-                },
-                "required": [
-                  "expected_version",
-                  "schema"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Model"
+                  "$ref": "#/components/schemas/Entry"
                 }
               }
             }
@@ -620,7 +848,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Draft"
+                  "$ref": "#/components/schemas/Entry"
                 }
               }
             }
@@ -697,7 +925,117 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Revision"
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patch__v1_entries_id",
+        "summary": "Apply atomic field and stable-key block edits",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "operations": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "op",
+                        "path"
+                      ],
+                      "properties": {
+                        "op": {
+                          "enum": [
+                            "test",
+                            "set",
+                            "unset",
+                            "insert",
+                            "move"
+                          ]
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "value": {},
+                        "key": {
+                          "type": "string"
+                        },
+                        "before": {
+                          "type": "string"
+                        },
+                        "after": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "expected_revision",
+                  "operations"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
                 }
               }
             }
@@ -749,7 +1087,67 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Revision"
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entries/{id}/diff": {
+      "get": {
+        "operationId": "get__v1_entries_id_diff",
+        "summary": "Compare two revisions; defaults to published against the current draft",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryDiff"
                 }
               }
             }
@@ -828,7 +1226,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Revision"
+                  "$ref": "#/components/schemas/Entry"
                 }
               }
             }
@@ -910,7 +1308,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Revision"
+                  "$ref": "#/components/schemas/Entry"
                 }
               }
             }
@@ -928,11 +1326,201 @@
         }
       }
     },
+    "/v1/entries/{id}/unpublish": {
+      "post": {
+        "operationId": "post__v1_entries_id_unpublish",
+        "summary": "Remove an entry from delivery without changing its draft",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:publish",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expected_published_revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expected_published_revision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/singletons/{model}": {
+      "get": {
+        "operationId": "get__v1_singletons_model",
+        "summary": "Read the current draft of a singleton model",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/content": {
+      "get": {
+        "operationId": "get__v1_content",
+        "summary": "List published entries visible to the caller with cursor pagination",
+        "security": [
+          {},
+          {
+            "managementToken": []
+          },
+          {
+            "supabaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-delivery": true
+      }
+    },
     "/v1/content/{id}": {
       "get": {
         "operationId": "get__v1_content_id",
-        "summary": "Public delivery: published content only",
-        "security": [],
+        "summary": "Delivery: one published entry, subject to its model delivery level",
+        "security": [
+          {},
+          {
+            "managementToken": []
+          },
+          {
+            "supabaseAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -949,7 +1537,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Revision"
+                  "$ref": "#/components/schemas/Entry"
                 }
               }
             }
@@ -964,7 +1552,56 @@
               }
             }
           }
-        }
+        },
+        "x-delivery": true
+      }
+    },
+    "/v1/content/singletons/{model}": {
+      "get": {
+        "operationId": "get__v1_content_singletons_model",
+        "summary": "Delivery: the published entry of a singleton model",
+        "security": [
+          {},
+          {
+            "managementToken": []
+          },
+          {
+            "supabaseAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-delivery": true
       }
     },
     "/v1/preview-targets": {
@@ -1141,6 +1778,120 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "get__v1_preview_sessions",
+        "summary": "List preview sessions created by this identity (all sessions for admins)",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "preview:create",
+        "parameters": [
+          {
+            "name": "active",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewSessionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/preview-sessions/{id}": {
+      "delete": {
+        "operationId": "delete__v1_preview_sessions_id",
+        "summary": "Revoke a preview session owned by this identity",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "preview:create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revocation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/preview-exchanges": {
@@ -1235,73 +1986,6 @@
         }
       }
     },
-    "/v1/preview-sessions/{id}/revoke": {
-      "post": {
-        "operationId": "post__v1_preview_sessions_id_revoke",
-        "summary": "Revoke a preview session owned by this identity",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "preview:create",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {},
-                "required": []
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Revocation"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/changesets": {
       "post": {
         "operationId": "post__v1_changesets",
@@ -1334,6 +2018,20 @@
                 "properties": {
                   "id": {
                     "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
                   },
                   "operations": {
                     "type": "array",
@@ -1456,7 +2154,6 @@
                   }
                 },
                 "required": [
-                  "id",
                   "operations"
                 ]
               }
@@ -1470,6 +2167,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Changeset"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "get__v1_changesets",
+        "summary": "List proposals for review, newest first",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "proposed",
+                "committed",
+                "rejected"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesetPage"
                 }
               }
             }
@@ -1531,10 +2290,10 @@
         }
       }
     },
-    "/v1/changesets/{id}/diff": {
+    "/v1/changesets/{id}/review": {
       "get": {
-        "operationId": "get__v1_changesets_id_diff",
-        "summary": "Inspect field-level changes against captured source revisions",
+        "operationId": "get__v1_changesets_id_review",
+        "summary": "Review proposed changes, current validation and the next safe action without committing",
         "security": [
           {
             "managementToken": []
@@ -1557,64 +2316,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Diff"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/changesets/{id}/validate": {
-      "post": {
-        "operationId": "post__v1_changesets_id_validate",
-        "summary": "Recheck current revisions and schema validity without writing content",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "content:write",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {},
-                "required": []
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Validation"
+                  "$ref": "#/components/schemas/AgentReview"
                 }
               }
             }
@@ -1699,6 +2401,81 @@
         }
       }
     },
+    "/v1/changesets/{id}/reject": {
+      "post": {
+        "operationId": "post__v1_changesets_id_reject",
+        "summary": "Reject a pending proposal without changing any content",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:write|content:approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changeset"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/releases": {
       "post": {
         "operationId": "post__v1_releases",
@@ -1732,6 +2509,20 @@
                   "id": {
                     "type": "string"
                   },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  },
                   "entries": {
                     "type": "array",
                     "minItems": 1,
@@ -1764,7 +2555,6 @@
                   }
                 },
                 "required": [
-                  "id",
                   "entries"
                 ]
               }
@@ -1796,19 +2586,22 @@
       },
       "get": {
         "operationId": "get__v1_releases",
-        "summary": "Page project releases history",
+        "summary": "List releases, newest first",
         "security": [
           {
             "managementToken": []
           }
         ],
-        "x-required-scope": "admin",
+        "x-required-scope": "content:read",
         "parameters": [
           {
-            "name": "after",
+            "name": "state",
             "in": "query",
             "schema": {
-              "type": "string"
+              "enum": [
+                "staged",
+                "published"
+              ]
             }
           },
           {
@@ -1820,6 +2613,13 @@
               "maximum": 100,
               "default": 25
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1828,7 +2628,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "$ref": "#/components/schemas/ReleasePage"
                 }
               }
             }
@@ -1873,6 +2673,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/releases/{id}/review": {
+      "get": {
+        "operationId": "get__v1_releases_id_review",
+        "summary": "Check current publication blockers without changing a release",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseReview"
                 }
               }
             }
@@ -2076,11 +2920,9 @@
             }
           }
         }
-      }
-    },
-    "/v1/releases/{id}/schedule/cancel": {
-      "post": {
-        "operationId": "post__v1_releases_id_schedule_cancel",
+      },
+      "delete": {
+        "operationId": "delete__v1_releases_id_schedule",
         "summary": "Cancel a pending schedule without changing content",
         "security": [
           {
@@ -2217,50 +3059,6 @@
         }
       }
     },
-    "/v1/releases/{id}/review": {
-      "get": {
-        "operationId": "get__v1_releases_id_review",
-        "summary": "Check current publication blockers without changing a release",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "content:read",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseReview"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/agent/context": {
       "get": {
         "operationId": "get__v1_agent_context",
@@ -2296,55 +3094,19 @@
         }
       }
     },
-    "/v1/changesets/{id}/review": {
-      "get": {
-        "operationId": "get__v1_changesets_id_review",
-        "summary": "Review proposed changes, current validation and the next safe action without committing",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "content:read",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentReview"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/content/query": {
       "post": {
         "operationId": "post__v1_content_query",
         "summary": "Query content with filters, search, projections and bounded references",
-        "security": [],
+        "security": [
+          {},
+          {
+            "managementToken": []
+          },
+          {
+            "supabaseAuth": []
+          }
+        ],
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -2447,6 +3209,7 @@
             }
           }
         },
+        "x-delivery": true,
         "x-read-only": true
       }
     },
@@ -2683,7 +3446,15 @@
       "post": {
         "operationId": "post__v1_content_resolve",
         "summary": "Resolve a site path to a visible entry or a redirect",
-        "security": [],
+        "security": [
+          {},
+          {
+            "managementToken": []
+          },
+          {
+            "supabaseAuth": []
+          }
+        ],
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -2724,6 +3495,7 @@
             }
           }
         },
+        "x-delivery": true,
         "x-read-only": true
       }
     },
@@ -2777,118 +3549,6 @@
           }
         },
         "x-read-only": true
-      }
-    },
-    "/v1/entries/{id}/patch": {
-      "post": {
-        "operationId": "post__v1_entries_id_patch",
-        "summary": "Apply atomic field and stable-key block edits",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "content:write",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "expected_revision": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "operations": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "op",
-                        "path"
-                      ],
-                      "properties": {
-                        "op": {
-                          "enum": [
-                            "test",
-                            "set",
-                            "unset",
-                            "insert",
-                            "move"
-                          ]
-                        },
-                        "path": {
-                          "type": "string"
-                        },
-                        "value": {},
-                        "key": {
-                          "type": "string"
-                        },
-                        "before": {
-                          "type": "string"
-                        },
-                        "after": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  }
-                },
-                "required": [
-                  "expected_revision",
-                  "operations"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Revision"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/v1/identities": {
@@ -2964,6 +3624,200 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/credentials": {
+      "post": {
+        "operationId": "post__v1_credentials",
+        "summary": "Issue a scoped agent credential; returned only once",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "admin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "models": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "scopes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credential"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "get__v1_credentials",
+        "summary": "List credentials and identity grants without secrets",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "token",
+                "identity"
+              ]
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/credentials/{id}": {
+      "delete": {
+        "operationId": "delete__v1_credentials_id",
+        "summary": "Revoke a management credential",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revocation"
                 }
               }
             }
@@ -3530,7 +4384,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "$ref": "#/components/schemas/EntryPage"
                 }
               }
             }
@@ -3748,7 +4602,6 @@
                   }
                 },
                 "required": [
-                  "id",
                   "entries",
                   "operations"
                 ]
@@ -3913,59 +4766,32 @@
         }
       }
     },
-    "/v1/models/types": {
+    "/v1/asset-families": {
       "get": {
-        "operationId": "get__v1_models_types",
-        "summary": "Generate TypeScript from the current allowed model schemas",
+        "operationId": "get__v1_asset_families",
+        "summary": "List logical asset families",
         "security": [
           {
             "managementToken": []
           }
         ],
-        "x-required-scope": "content:read",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelTypes"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/models/{id}/contract": {
-      "get": {
-        "operationId": "get__v1_models_id_contract",
-        "summary": "Discover a model-specific entry creation schema for agents",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "content:read",
+        "x-required-scope": "asset:read",
         "parameters": [
           {
-            "name": "id",
-            "in": "path",
-            "required": true,
+            "name": "after",
+            "in": "query",
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
           }
         ],
         "responses": {
@@ -3974,7 +4800,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ModelContract"
+                  "$ref": "#/components/schemas/AssetFamilyPage"
                 }
               }
             }
@@ -4183,73 +5009,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Duplicates"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/assets/{id}/abandon": {
-      "post": {
-        "operationId": "post__v1_assets_id_abandon",
-        "summary": "Revoke pending upload access and queue delayed object cleanup",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "asset:write",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {},
-                "required": []
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Cleanup"
                 }
               }
             }
@@ -4478,143 +5237,6 @@
         }
       }
     },
-    "/v1/credentials": {
-      "post": {
-        "operationId": "post__v1_credentials",
-        "summary": "Issue a scoped agent credential; returned only once",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "admin",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "scopes": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "models": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "required": [
-                  "id",
-                  "scopes"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Credential"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/credentials/{id}/revoke": {
-      "post": {
-        "operationId": "post__v1_credentials_id_revoke",
-        "summary": "Revoke a management credential",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "admin",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {},
-                "required": []
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Revocation"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/policy": {
       "get": {
         "operationId": "get__v1_policy",
@@ -4755,74 +5377,15 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "properties": {},
-                "required": []
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful operation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Approval"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Structured API error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/releases/{id}/approval/revoke": {
-      "post": {
-        "operationId": "post__v1_releases_id_approval_revoke",
-        "summary": "Revoke a release approval",
-        "security": [
-          {
-            "managementToken": []
-          }
-        ],
-        "x-required-scope": "content:approve",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2000
+                  }
+                },
                 "required": []
               }
             }
@@ -4853,6 +5416,58 @@
       }
     },
     "/v1/releases/{id}/approval": {
+      "delete": {
+        "operationId": "delete__v1_releases_id_approval",
+        "summary": "Revoke a release approval",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "get__v1_releases_id_approval",
         "summary": "Inspect approval status",
@@ -4942,7 +5557,6 @@
                   }
                 },
                 "required": [
-                  "id",
                   "mime_type",
                   "size"
                 ]
@@ -4998,6 +5612,30 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pending",
+                "ready"
+              ]
+            }
+          },
+          {
+            "name": "mime_prefix",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5051,6 +5689,58 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete__v1_assets_id",
+        "summary": "Revoke pending upload access and queue delayed object cleanup",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "asset:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cleanup"
                 }
               }
             }
@@ -5268,8 +5958,16 @@
     "/v1/content/assets/{id}/url": {
       "get": {
         "operationId": "get__v1_content_assets_id_url",
-        "summary": "Sign an asset referenced by currently published content",
-        "security": [],
+        "summary": "Sign an asset referenced by published content the caller may read",
+        "security": [
+          {},
+          {
+            "managementToken": []
+          },
+          {
+            "supabaseAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5330,7 +6028,8 @@
               }
             }
           }
-        }
+        },
+        "x-delivery": true
       }
     },
     "/v1/preview/assets/{id}/url": {
@@ -5528,9 +6227,9 @@
         }
       }
     },
-    "/v1/webhooks/{id}/disable": {
-      "post": {
-        "operationId": "post__v1_webhooks_id_disable",
+    "/v1/webhooks/{id}": {
+      "delete": {
+        "operationId": "delete__v1_webhooks_id",
         "summary": "Stop future delivery attempts for a subscription",
         "security": [
           {
@@ -5558,19 +6257,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {},
-                "required": []
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful operation",
@@ -6026,11 +6712,9 @@
             }
           }
         }
-      }
-    },
-    "/v1/releases/{id}/expiration/cancel": {
-      "post": {
-        "operationId": "post__v1_releases_id_expiration_cancel",
+      },
+      "delete": {
+        "operationId": "delete__v1_releases_id_expiration",
         "summary": "Cancel pending automatic unpublishing",
         "security": [
           {
@@ -6112,6 +6796,11 @@
       "previewToken": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "supabaseAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     },
     "schemas": {
@@ -6574,7 +7263,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Revision"
+              "$ref": "#/components/schemas/Entry"
             }
           },
           "total": {
@@ -6588,7 +7277,9 @@
           },
           "included": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Entry"
+            }
           },
           "links": {
             "type": "object",
@@ -6632,7 +7323,7 @@
         "type": "object",
         "properties": {
           "entry": {
-            "$ref": "#/components/schemas/Revision"
+            "$ref": "#/components/schemas/Entry"
           },
           "redirect": {
             "type": "boolean"
@@ -6725,119 +7416,109 @@
           "policy"
         ]
       },
-      "Revision": {
+      "Entry": {
         "type": "object",
         "properties": {
-          "entry_id": {
+          "id": {
             "type": "string"
           },
-          "revision": {
-            "type": "integer"
-          },
-          "model_id": {
+          "model": {
             "type": "string"
           },
           "model_version": {
             "type": "integer"
           },
-          "data": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "actor": {
-            "type": "string"
-          },
-          "source": {
-            "type": "object",
-            "properties": {
-              "entry": {
-                "type": "string"
-              },
-              "revision": {
-                "type": "integer"
-              },
-              "field_base": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "entry",
-              "revision",
-              "field_base"
-            ]
-          }
-        },
-        "required": [
-          "entry_id",
-          "revision",
-          "model_id",
-          "model_version",
-          "data",
-          "created_at"
-        ]
-      },
-      "Draft": {
-        "type": "object",
-        "properties": {
-          "entry_id": {
-            "type": "string"
-          },
           "revision": {
             "type": "integer"
           },
-          "model_id": {
-            "type": "string"
-          },
-          "model_version": {
+          "draft_revision": {
             "type": "integer"
-          },
-          "data": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "actor": {
-            "type": "string"
-          },
-          "source": {
-            "type": "object",
-            "properties": {
-              "entry": {
-                "type": "string"
-              },
-              "revision": {
-                "type": "integer"
-              },
-              "field_base": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "entry",
-              "revision",
-              "field_base"
-            ]
           },
           "published_revision": {
             "type": [
               "integer",
               "null"
             ]
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published",
+              "draft_changes",
+              "archived"
+            ]
+          },
+          "locale": {
+            "type": "string"
+          },
+          "translation_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor": {
+            "type": "string"
+          },
+          "revision_created_at": {
+            "type": "string"
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "entry": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "field_base": {
+                "const": "/data"
+              }
+            },
+            "required": [
+              "entry",
+              "revision",
+              "field_base"
+            ]
           }
         },
         "required": [
-          "entry_id",
-          "revision",
-          "model_id",
+          "id",
+          "model",
           "model_version",
+          "revision",
+          "status",
+          "locale",
+          "translation_key",
+          "url",
           "data",
           "created_at",
-          "published_revision"
+          "updated_at",
+          "published_at",
+          "source"
         ]
       },
       "EntryPage": {
@@ -6846,7 +7527,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Revision"
+              "$ref": "#/components/schemas/Entry"
             }
           },
           "next_cursor": {
@@ -6861,11 +7542,91 @@
           "next_cursor"
         ]
       },
+      "EntryDiff": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "from": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "to": {
+            "type": "integer"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "enum": [
+                    "add",
+                    "remove",
+                    "replace"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "before": {},
+                "after": {}
+              },
+              "required": [
+                "op",
+                "path"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "from",
+          "to",
+          "changes"
+        ]
+      },
       "Model": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "singleton"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "enum": [
+              "public",
+              "authenticated",
+              "private"
+            ]
+          },
+          "ui": {
+            "type": "object",
+            "additionalProperties": true
           },
           "version": {
             "type": "integer"
@@ -6873,18 +7634,31 @@
           "schema": {
             "type": "object",
             "additionalProperties": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "kind",
+          "title",
+          "description",
+          "delivery",
+          "ui",
           "version",
-          "schema"
+          "schema",
+          "created_at",
+          "updated_at"
         ]
       },
       "ModelVersion": {
         "type": "object",
         "properties": {
-          "model_id": {
+          "model": {
             "type": "string"
           },
           "version": {
@@ -6899,10 +7673,24 @@
           }
         },
         "required": [
-          "model_id",
+          "model",
           "version",
           "schema",
           "created_at"
+        ]
+      },
+      "ModelVersions": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelVersion"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "Models": {
@@ -6911,7 +7699,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ModelVersion"
+              "$ref": "#/components/schemas/Model"
             }
           }
         },
@@ -7076,7 +7864,7 @@
               "snapshot"
             ]
           },
-          "entry_id": {
+          "entry": {
             "type": "string"
           },
           "expires_at": {
@@ -7089,7 +7877,7 @@
         "required": [
           "id",
           "mode",
-          "entry_id",
+          "entry",
           "expires_at",
           "token"
         ]
@@ -7097,17 +7885,49 @@
       "PreviewContent": {
         "type": "object",
         "properties": {
-          "entry_id": {
+          "id": {
             "type": "string"
           },
-          "revision": {
-            "type": "integer"
-          },
-          "model_id": {
+          "model": {
             "type": "string"
           },
           "model_version": {
             "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "draft_revision": {
+            "type": "integer"
+          },
+          "published_revision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published",
+              "draft_changes",
+              "archived"
+            ]
+          },
+          "locale": {
+            "type": "string"
+          },
+          "translation_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "data": {
             "type": "object",
@@ -7116,7 +7936,19 @@
           "created_at": {
             "type": "string"
           },
+          "updated_at": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "actor": {
+            "type": "string"
+          },
+          "revision_created_at": {
             "type": "string"
           },
           "source": {
@@ -7129,7 +7961,7 @@
                 "type": "integer"
               },
               "field_base": {
-                "type": "string"
+                "const": "/data"
               }
             },
             "required": [
@@ -7165,14 +7997,102 @@
           }
         },
         "required": [
-          "entry_id",
-          "revision",
-          "model_id",
+          "id",
+          "model",
           "model_version",
+          "revision",
+          "status",
+          "locale",
+          "translation_key",
+          "url",
           "data",
           "created_at",
-          "preview",
-          "source"
+          "updated_at",
+          "published_at",
+          "source",
+          "preview"
+        ]
+      },
+      "PreviewSessionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "entry": {
+                  "type": "string"
+                },
+                "release": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "enum": [
+                    "live",
+                    "snapshot"
+                  ]
+                },
+                "baseline_version": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "root_revision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "revoked": {
+                  "type": "boolean"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "target",
+                "entry",
+                "mode",
+                "expires_at",
+                "revoked",
+                "active",
+                "actor",
+                "created_at"
+              ]
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
         ]
       },
       "Revocation": {
@@ -7234,6 +8154,49 @@
           "id": {
             "type": "string"
           },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "proposed",
+              "committed",
+              "rejected"
+            ]
+          },
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "rejected_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rejected_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rejection_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "operations": {
             "type": "array",
             "items": {
@@ -7277,12 +8240,6 @@
               ]
             }
           },
-          "state": {
-            "enum": [
-              "proposed",
-              "committed"
-            ]
-          },
           "result": {
             "anyOf": [
               {
@@ -7292,16 +8249,12 @@
                 "type": "null"
               }
             ]
-          },
-          "actor": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string"
           }
         },
         "required": [
           "id",
+          "title",
+          "description",
           "operations",
           "state",
           "result",
@@ -7309,91 +8262,98 @@
           "created_at"
         ]
       },
-      "Validation": {
+      "ChangesetPage": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "valid": {
-            "type": "boolean"
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": true
-            }
-          },
-          "state": {
-            "type": "string"
-          },
-          "result": {
-            "$ref": "#/components/schemas/ChangesetResult"
-          }
-        },
-        "required": [
-          "id",
-          "valid",
-          "errors"
-        ]
-      },
-      "Diff": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "entries": {
+          "items": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "entry": {
+                "id": {
                   "type": "string"
                 },
-                "expected_revision": {
+                "title": {
                   "type": [
-                    "integer",
+                    "string",
                     "null"
                   ]
                 },
-                "changes": {
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "enum": [
+                    "proposed",
+                    "committed",
+                    "rejected"
+                  ]
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "rejected_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rejected_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rejection_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "operation_count": {
+                  "type": "integer"
+                },
+                "models": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "op": {
-                        "enum": [
-                          "add",
-                          "remove",
-                          "replace"
-                        ]
-                      },
-                      "path": {
-                        "type": "string"
-                      },
-                      "before": {},
-                      "after": {}
-                    },
-                    "required": [
-                      "op",
-                      "path"
-                    ]
+                    "type": "string"
+                  }
+                },
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 }
               },
               "required": [
-                "entry",
-                "expected_revision",
-                "changes"
+                "id",
+                "title",
+                "description",
+                "state",
+                "actor",
+                "created_at",
+                "operation_count",
+                "models"
               ]
             }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "id",
-          "entries"
+          "items",
+          "next_cursor"
         ]
       },
       "Release": {
@@ -7402,12 +8362,20 @@
           "id": {
             "type": "string"
           },
-          "baseline": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "integer",
-              "minimum": 1
-            }
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseline_version": {
+            "type": "integer"
           },
           "state": {
             "enum": [
@@ -7455,12 +8423,87 @@
         },
         "required": [
           "id",
-          "baseline",
+          "title",
+          "description",
+          "baseline_version",
           "state",
           "actor",
           "created_at",
           "published_at",
           "entries"
+        ]
+      },
+      "ReleasePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "baseline_version": {
+                  "type": "integer"
+                },
+                "state": {
+                  "enum": [
+                    "staged",
+                    "published"
+                  ]
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entry_count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "description",
+                "baseline_version",
+                "state",
+                "actor",
+                "created_at",
+                "published_at",
+                "entry_count"
+              ]
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
         ]
       },
       "Error": {
@@ -7619,13 +8662,13 @@
                 "path": {
                   "type": "string"
                 },
-                "target_id": {
+                "entry": {
                   "type": "string"
                 }
               },
               "required": [
                 "path",
-                "target_id"
+                "entry"
               ]
             }
           },
@@ -7634,7 +8677,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "entry_id": {
+                "entry": {
                   "type": "string"
                 },
                 "path": {
@@ -7642,7 +8685,7 @@
                 }
               },
               "required": [
-                "entry_id",
+                "entry",
                 "path"
               ]
             }
@@ -7651,6 +8694,86 @@
         "required": [
           "outgoing",
           "incoming"
+        ]
+      },
+      "CredentialPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "token",
+                    "identity"
+                  ]
+                },
+                "subject": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "models": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "policy": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "revoked": {
+                  "type": "boolean"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "expires_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "scopes",
+                "revoked",
+                "active",
+                "created_at"
+              ]
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
         ]
       },
       "Credential": {
@@ -7708,6 +8831,12 @@
           },
           "actor": {
             "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "approved_at": {
             "type": "string"
@@ -7784,6 +8913,43 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Asset"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "AssetFamilyPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "asset_count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "asset_count"
+              ]
             }
           },
           "next_cursor": {

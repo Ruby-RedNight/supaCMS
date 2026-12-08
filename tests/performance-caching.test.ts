@@ -647,7 +647,7 @@ test('expandEntries batches multi-entry graph expansion and preserves cycles, li
     await db.transaction(async tx => {
       const rootRows = (
         await tx.query(
-          "SELECT entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id LIKE 'article-%' ORDER BY entry_id",
+          "SELECT entry_id AS id, entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id LIKE 'article-%' ORDER BY entry_id",
         )
       ).rows;
 
@@ -679,7 +679,7 @@ test('expandEntries batches multi-entry graph expansion and preserves cycles, li
     await db.transaction(async tx => {
       const cycleRoot = (
         await tx.query(
-          "SELECT entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id='cycle-a' AND revision=2",
+          "SELECT entry_id AS id, entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id='cycle-a' AND revision=2",
         )
       ).rows;
       const counter = createCountingSql(tx);
@@ -703,7 +703,7 @@ test('expandEntries batches multi-entry graph expansion and preserves cycles, li
     await db.transaction(async tx => {
       const rootRows = (
         await tx.query(
-          "SELECT entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id IN ('article-1', 'article-4') ORDER BY entry_id",
+          "SELECT entry_id AS id, entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id IN ('article-1', 'article-4') ORDER BY entry_id",
         )
       ).rows;
       const aliceActor: Principal = {
@@ -730,7 +730,7 @@ test('expandEntries batches multi-entry graph expansion and preserves cycles, li
     await db.transaction(async tx => {
       const rootRows = (
         await tx.query(
-          "SELECT entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id='article-1'",
+          "SELECT entry_id AS id, entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id='article-1'",
         )
       ).rows;
 
@@ -780,7 +780,7 @@ test('expandEntries batches multi-entry graph expansion and preserves cycles, li
       });
 
       const hugeRoot = (
-        await tx.query("SELECT entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id='huge-article'")
+        await tx.query("SELECT entry_id AS id, entry_id, revision, model_id, model_version, data, created_at FROM cms.revisions WHERE entry_id='huge-article'")
       ).rows;
 
       await assert.rejects(

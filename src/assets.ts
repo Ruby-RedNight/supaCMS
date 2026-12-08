@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Sql } from './db.js';
 import { ApiError } from './errors.js';
 import { audit, one } from './content.js';
+import { generateId } from './utils.js';
 import { id, integer, object } from './validation.js';
 
 export type Transform = {
@@ -24,10 +25,11 @@ const DEFAULT_BUCKET_VERIFY_TTL_MS = 60_000;
 export function supabaseStorage(options?: {
   bucketVerifyTtlMs?: number;
   now?: () => number;
+  bucket?: string;
 }): StorageDriver | undefined {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const bucket = process.env.SUPABASE_STORAGE_BUCKET;
+  const bucket = options?.bucket || process.env.SUPABASE_STORAGE_BUCKET;
   if (!url || !key || !bucket) {
     return;
   }
@@ -131,19 +133,19 @@ export async function createAsset(
   driver?: StorageDriver,
 ) {
   const storage = requireStorage(driver);
-  id(body.id);
+  const name = body.id === undefined ? generateId('asset') : id(body.id);
   integer(body.size, 'size', 1, 52428800);
   if (typeof body.mime_type !== 'string' || !/^[\w.+-]+\/[\w.+-]+$/.test(body.mime_type)) {
     throw new ApiError(422, 'invalid_mime', 'Use a MIME type without parameters');
   }
   const metadata = object(body.metadata ?? {});
-  const path = `cms/${body.id}/${randomUUID()}`;
+  const path = `cms/${name}/${randomUUID()}`;
   await tx.query(
     'INSERT INTO cms.assets(id,bucket,path,mime_type,size,metadata,actor) VALUES($1,$2,$3,$4,$5,$6,$7)',
-    [body.id, storage.bucket, path, body.mime_type, body.size, JSON.stringify(metadata), actor],
+    [name, storage.bucket, path, body.mime_type, body.size, JSON.stringify(metadata), actor],
   );
-  await audit(tx, actor, 'asset.create', body.id);
-  return one(tx, 'SELECT * FROM cms.assets WHERE id=$1', [body.id]);
+  await audit(tx, actor, 'asset.create', name);
+  return one(tx, 'SELECT * FROM cms.assets WHERE id=$1', [name]);
 }
 
 export async function prepareAssetUpload(tx: Sql, name: string, driver?: StorageDriver) {

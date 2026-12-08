@@ -12,8 +12,11 @@ import {
 } from '../assets.js';
 import { audit, one } from '../content.js';
 import { ApiError } from '../errors.js';
+import { permitField } from '../policies.js';
 import { isAssetVisibleInPreview, previewSession } from '../preview.js';
-import { json, number, paginate, parseCursor, text } from '../utils.js';
+import { deliveryAccess } from '../query.js';
+import { DELIVERY, deliveryCaller } from '../router.js';
+import { json, number, paginate, parseCursor, queryEnum, text } from '../utils.js';
 import { id, integer } from '../validation.js';
 
 export function registerAssets(
@@ -27,7 +30,7 @@ export function registerAssets(
     'Reserve an immutable Supabase Storage asset',
     { id: text, mime_type: text, size: number, metadata: json },
     (tx, b, a) => createAsset(tx, b, a.id, storage),
-    ['id', 'mime_type', 'size'],
+    ['mime_type', 'size'],
   );
 
   read(
@@ -36,11 +39,25 @@ export function registerAssets(
     'List immutable asset versions and pending uploads',
     async (tx, c) => {
       const { after, limit } = parseCursor(c);
+      const state = queryEnum(c.req.query('state'), ['pending', 'ready'] as const, 'state');
+      const mimePrefix = c.req.query('mime_prefix') || null;
+      if (mimePrefix !== null && !/^[\w.+-]+(\/[\w.+-]*)?$/.test(mimePrefix)) {
+        throw new ApiError(422, 'invalid_mime_prefix', 'Use a MIME prefix such as image/');
+      }
+      const search = c.req.query('q') || null;
+      if (search !== null && search.length > 200) {
+        throw new ApiError(422, 'invalid_search', 'Use at most 200 search characters');
+      }
       const rows = (
-        await tx.query('SELECT * FROM cms.assets WHERE id>$1 ORDER BY id LIMIT $2', [
-          after,
-          limit + 1,
-        ])
+        await tx.query(
+          `SELECT * FROM cms.assets
+           WHERE id>$1
+             AND ($3::text IS NULL OR state=$3)
+             AND ($4::text IS NULL OR starts_with(mime_type, $4))
+             AND ($5::text IS NULL OR strpos(lower(id || ' ' || metadata::text), lower($5)) > 0)
+           ORDER BY id LIMIT $2`,
+          [after, limit + 1, state, mimePrefix, search],
+        )
       ).rows;
       return paginate(rows, limit, 'id');
     },
@@ -48,6 +65,9 @@ export function registerAssets(
   paths['/v1/assets'].get.parameters.push(
     { name: 'after', in: 'query', schema: { type: 'string' } },
     { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+    { name: 'state', in: 'query', schema: { enum: ['pending', 'ready'] } },
+    { name: 'mime_prefix', in: 'query', schema: text },
+    { name: 'q', in: 'query', schema: text },
   );
 
   read('/v1/assets/:id', 'asset:read', 'Read asset metadata', (tx, c) =>
@@ -112,15 +132,43 @@ export function registerAssets(
 
   readWithExternal(
     '/v1/content/assets/:id/url',
-    undefined,
-    'Sign an asset referenced by currently published content',
+    DELIVERY,
+    'Sign an asset referenced by published content the caller may read',
     async (tx, c) => {
       const name = id(c.req.param('id'));
-      await one(
-        tx,
-        'SELECT a.asset_id FROM cms.revision_assets a JOIN cms.entries e ON e.id=a.entry_id AND e.published_revision=a.revision WHERE a.asset_id=$1 AND e.archived_at IS NULL LIMIT 1',
-        [name],
-      );
+      const caller = deliveryCaller(c);
+      const access = deliveryAccess(caller);
+      const actor = caller.kind === 'management' ? caller.principal : undefined;
+      const refs = (
+        await tx.query(
+          `SELECT a.path, e.model_id, e.owner_actor
+           FROM cms.revision_assets a
+           JOIN cms.entries e ON e.id=a.entry_id AND e.published_revision=a.revision
+           JOIN cms.models m ON m.id=e.model_id
+           WHERE a.asset_id=$1 AND e.archived_at IS NULL AND m.delivery = ANY($2::text[])`,
+          [name, access.levels],
+        )
+      ).rows;
+      const visible = refs.some(ref => {
+        if (!actor || actor.scopes.includes('admin')) {
+          return true;
+        }
+        if (actor.models && !actor.models.includes(ref.model_id)) {
+          return false;
+        }
+        if (actor.policy?.own_only && ref.owner_actor !== actor.id) {
+          return false;
+        }
+        try {
+          permitField(actor, ref.path);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      if (!visible) {
+        throw new ApiError(404, 'not_found', 'Resource not found');
+      }
       return prepareAssetDownload(tx, name, storage, parseTransform(c.req.query()));
     },
     signDownload,
@@ -182,6 +230,23 @@ export function registerAssets(
     },
   );
 
+  read('/v1/asset-families', 'asset:read', 'List logical asset families', async (tx, c) => {
+    const { after, limit } = parseCursor(c);
+    const rows = (
+      await tx.query(
+        `SELECT f.id, f.version,
+                  (SELECT count(*)::integer FROM cms.asset_family_members m WHERE m.family_id=f.id) AS asset_count
+           FROM cms.asset_families f WHERE f.id>$1 ORDER BY f.id LIMIT $2`,
+        [after, limit + 1],
+      )
+    ).rows;
+    return paginate(rows, limit, 'id');
+  });
+  paths['/v1/asset-families'].get.parameters.push(
+    { name: 'after', in: 'query', schema: { type: 'string' } },
+    { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+  );
+
   read(
     '/v1/asset-families/:id',
     'asset:read',
@@ -210,7 +275,7 @@ export function registerAssets(
       return {
         items: (
           await tx.query(
-            'SELECT a.entry_id,a.revision,a.path,(e.published_revision=a.revision) AS published,(e.draft_revision=a.revision) AS draft FROM cms.revision_assets a JOIN cms.entries e ON e.id=a.entry_id WHERE a.asset_id=$1 ORDER BY a.entry_id,a.revision LIMIT 100',
+            'SELECT a.entry_id AS entry,a.revision,a.path,(e.published_revision=a.revision) AS published,(e.draft_revision=a.revision) AS draft FROM cms.revision_assets a JOIN cms.entries e ON e.id=a.entry_id WHERE a.asset_id=$1 ORDER BY a.entry_id,a.revision LIMIT 100',
             [name],
           )
         ).rows,
@@ -239,8 +304,8 @@ export function registerAssets(
   );
 
   write(
-    'POST',
-    '/v1/assets/:id/abandon',
+    'DELETE',
+    '/v1/assets/:id',
     'asset:write',
     'Revoke pending upload access and queue delayed object cleanup',
     {},

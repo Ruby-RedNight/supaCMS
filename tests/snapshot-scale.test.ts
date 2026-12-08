@@ -115,7 +115,7 @@ after(async () => {
   await db.close();
 });
 
-test('POST /v1/releases stores empty baseline JSONB and non-null baseline_version', async () => {
+test('POST /v1/releases stores only a non-null baseline_version (no baseline JSONB)', async () => {
   await ok('POST', '/v1/entries', { id: 'rel-base-1', model: 'page', data: { title: 'Base 1' } });
   await ok('POST', '/v1/entries/rel-base-1/publish', { revision: 1, expected_published_revision: null });
 
@@ -127,8 +127,8 @@ test('POST /v1/releases stores empty baseline JSONB and non-null baseline_versio
     entries: [{ entry: 'rel-staged-1', revision: 1, expected_published_revision: null }],
   });
 
-  const row = (await db.query('SELECT baseline, baseline_version FROM cms.releases WHERE id=$1', ['rel-o1'])).rows[0];
-  assert.deepEqual(row.baseline, {});
+  const row = (await db.query('SELECT * FROM cms.releases WHERE id=$1', ['rel-o1'])).rows[0];
+  assert.equal(Object.hasOwn(row, 'baseline'), false);
   assert.equal(Number(row.baseline_version), versionBefore);
 
   assert.equal(await releaseContainsEntry(db, 'rel-o1', 'rel-staged-1'), true);
@@ -136,7 +136,7 @@ test('POST /v1/releases stores empty baseline JSONB and non-null baseline_versio
   assert.equal(await releaseContainsEntry(db, 'rel-o1', 'nonexistent'), false);
 });
 
-test('POST /v1/preview-sessions stores empty manifest JSONB for snapshot, live, and release previews', async () => {
+test('POST /v1/preview-sessions stores O(1) baselines with no manifest column for snapshot, live, and release previews', async () => {
   await ok('POST', '/v1/entries', { id: 'ps-pub', model: 'page', data: { title: 'Published' } });
   await ok('POST', '/v1/entries/ps-pub/publish', { revision: 1, expected_published_revision: null });
   await ok('POST', '/v1/entries', { id: 'ps-root', model: 'page', data: { title: 'Draft root' } });
@@ -150,23 +150,23 @@ test('POST /v1/preview-sessions stores empty manifest JSONB for snapshot, live, 
   const rel = await ok('POST', '/v1/preview-sessions', { target: 'site', entry: 'ps-root', release: 'ps-rel' });
 
   const snapRow = (
-    await db.query('SELECT manifest, baseline_version, root_revision FROM cms.preview_sessions WHERE id=$1', [snap.id])
+    await db.query('SELECT * FROM cms.preview_sessions WHERE id=$1', [snap.id])
   ).rows[0];
-  assert.deepEqual(snapRow.manifest, {});
+  assert.equal(Object.hasOwn(snapRow, 'manifest'), false);
   assert.ok(snapRow.baseline_version !== null);
   assert.equal(snapRow.root_revision, 1);
 
   const liveRow = (
-    await db.query('SELECT manifest, baseline_version, root_revision FROM cms.preview_sessions WHERE id=$1', [live.id])
+    await db.query('SELECT * FROM cms.preview_sessions WHERE id=$1', [live.id])
   ).rows[0];
-  assert.deepEqual(liveRow.manifest, {});
+  assert.equal(Object.hasOwn(liveRow, 'manifest'), false);
   assert.equal(liveRow.baseline_version, null);
   assert.equal(liveRow.root_revision, null);
 
   const relRow = (
-    await db.query('SELECT manifest, baseline_version, root_revision, release_id FROM cms.preview_sessions WHERE id=$1', [rel.id])
+    await db.query('SELECT * FROM cms.preview_sessions WHERE id=$1', [rel.id])
   ).rows[0];
-  assert.deepEqual(relRow.manifest, {});
+  assert.equal(Object.hasOwn(relRow, 'manifest'), false);
   assert.ok(relRow.baseline_version !== null);
   assert.equal(relRow.root_revision, null);
   assert.equal(relRow.release_id, 'ps-rel');
@@ -241,7 +241,7 @@ test('snapshot freeze semantics preserve root draft and baseline across later ed
     },
     token,
   );
-  const byId = Object.fromEntries(queried.items.map((item: any) => [item.entry_id, item]));
+  const byId = Object.fromEntries(queried.items.map((item: any) => [item.id, item]));
   assert.equal(byId['snap-a']?.revision, 2);
   assert.equal(byId['snap-b']?.revision, 1);
   assert.equal(byId['snap-c'], undefined);
@@ -261,10 +261,10 @@ test('snapshot freeze semantics preserve root draft and baseline across later ed
 
   // Route resolution in snapshot perspective
   const resolvedA = await ok('POST', '/v1/preview/resolve', { path: '/snap-a-2' }, token);
-  assert.equal(resolvedA.entry.entry_id, 'snap-a');
+  assert.equal(resolvedA.entry.id, 'snap-a');
   assert.equal(resolvedA.entry.revision, 2);
   const resolvedB = await ok('POST', '/v1/preview/resolve', { path: '/snap-b-1' }, token);
-  assert.equal(resolvedB.entry.entry_id, 'snap-b');
+  assert.equal(resolvedB.entry.id, 'snap-b');
   assert.equal(resolvedB.entry.revision, 1);
   assert.equal((await req('POST', '/v1/preview/resolve', { path: '/snap-c' }, token)).status, 404);
 });
@@ -343,7 +343,7 @@ test('release preview freeze semantics preserve release entries and baseline acr
     },
     token,
   );
-  const byId = Object.fromEntries(queried.items.map((item: any) => [item.entry_id, item]));
+  const byId = Object.fromEntries(queried.items.map((item: any) => [item.id, item]));
   assert.equal(byId['rf-a']?.revision, 2);
   assert.equal(byId['rf-b']?.revision, 1);
   assert.equal(byId['rf-c'], undefined);
@@ -376,7 +376,7 @@ test('live preview queries execute without loading all entries into a JSONB mani
     adminActor,
   );
   const sessionRow = (await db.query('SELECT * FROM cms.preview_sessions WHERE id=$1', [created.id])).rows[0];
-  assert.deepEqual(sessionRow.manifest, {});
+  assert.equal(Object.hasOwn(sessionRow, 'manifest'), false);
 
   const executedSql: string[] = [];
   const spyTx: Sql = {
@@ -408,7 +408,7 @@ test('live preview queries execute without loading all entries into a JSONB mani
   assert.equal(queried.included['live-pub']?.data.title, 'Live Pub');
 
   const resolved = await resolveRoute(spyTx, '/live-root', ctx);
-  assert.equal(resolved.entry?.entry_id, 'live-root');
+  assert.equal(resolved.entry?.id, 'live-root');
 
   // Verify NO JSONB manifest dereference and NO unfiltered full-table scan of cms.entries
   for (const sql of executedSql) {
