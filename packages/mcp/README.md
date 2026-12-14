@@ -2,14 +2,14 @@
 
 A Node 22+ stdio launcher for the agent-first CMS. The package contains compiled JavaScript and the API contract; consumers do not need the CMS source checkout or `tsx`.
 
-Version 1.0.1, MIT licensed (see [license notice](LICENSE-NOTICE.md)). It is locally installable and not yet published on npm.
+Version 1.1.0, MIT licensed (see [license notice](LICENSE-NOTICE.md)). It is locally installable and not yet published on npm.
 
 ## Install the local artifact
 
 From the CMS checkout run `npm run mcp:pack`. In a separate consumer directory:
 
 ```sh
-npm install /absolute/path/to/supacms-mcp-1.0.1.tgz
+npm install /absolute/path/to/supacms-mcp-1.1.0.tgz
 ```
 
 Configure your MCP client with the installed executable:
@@ -40,3 +40,7 @@ Model discovery refreshes on listing (full profile only; editorial lists no mode
 ## Verify locally
 
 From the source checkout, `npm run mcp:verify` packs, installs into a temporary consumer directory, starts an isolated in-memory CMS on loopback, and connects through real stdio. It verifies discovery, same-session model creation, draft persistence, permission failures and configuration-error redaction. It removes its temporary directory and closes its processes/database afterward. It never reads saved project credentials or uses a hosted database.
+
+## Propose a page edit
+
+Start with the agent context and use discovery to find the entry structure and contract operations permitted by your token. Preserve block keys during reorders. Submit a changeset, validate it and share its ID with a reviewer. In Studio, open Reviews and choose Preview proposed page on a supported demo entry. Reviewers can accept individual edits together as a draft. Publication requires a separate grant and an exact revision.

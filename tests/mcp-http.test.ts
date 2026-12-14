@@ -138,7 +138,8 @@ test('editorial profile is the default and lists only the base tools', async () 
       ...mcpDiscoveryTools,
     ].sort();
     assert.deepEqual(names, base);
-    assert.equal(names.length, 26);
+    assert.equal(names.length, 27);
+    assert.ok(names.includes('get_entry_structure'));
     assert.ok(!names.includes('create_model'));
     assert.ok(!names.some(n => n.startsWith('create_content_')));
   } finally {
@@ -350,6 +351,16 @@ test('semantic write tools generate idempotency keys or honour explicit ones', a
     ).structuredContent;
     assert.equal(entry.model, 'article');
     assert.equal(entry.status, 'draft');
+    const tree = await client.callTool({
+      name: 'get_entry_structure',
+      arguments: { path: { id: entry.id } },
+    });
+    assert.equal(tree.isError ?? false, false);
+    assert.deepEqual((tree.structuredContent as any).proposal, {
+      action: 'entry.patch',
+      entry: entry.id,
+      expected_revision: entry.revision,
+    });
   } finally {
     await client.close();
   }

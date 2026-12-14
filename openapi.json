@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "supaCMS",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "description": "Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords."
   },
   "paths": {
@@ -1036,6 +1036,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entries/{id}/structure": {
+      "get": {
+        "operationId": "get__v1_entries_id_structure",
+        "summary": "Inspect a draft’s ordered block keys, concrete edit paths, placement rules, registered fields and revision for an entry.patch proposal",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryStructure"
                 }
               }
             }
@@ -2337,7 +2381,7 @@
     "/v1/changesets/{id}/commit": {
       "post": {
         "operationId": "post__v1_changesets_id_commit",
-        "summary": "Validate again and commit all draft changes atomically",
+        "summary": "Validate and commit drafts atomically. Optionally decide each edit in review order.",
         "security": [
           {
             "managementToken": []
@@ -2371,7 +2415,16 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "accepted_edits": {
+                    "type": "array",
+                    "items": {
+                      "type": "boolean"
+                    },
+                    "minItems": 1,
+                    "description": "One boolean per review.edits item in order. Use reject to decline everything."
+                  }
+                },
                 "required": []
               }
             }
@@ -4193,6 +4246,258 @@
         }
       }
     },
+    "/v1/bulk/archive": {
+      "post": {
+        "operationId": "post__v1_bulk_archive",
+        "summary": "Atomically archive up to 50 entries",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:write",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "entry",
+                        "expected_revision"
+                      ],
+                      "properties": {
+                        "entry": {
+                          "type": "string"
+                        },
+                        "expected_revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "entries"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bulk/unarchive": {
+      "post": {
+        "operationId": "post__v1_bulk_unarchive",
+        "summary": "Atomically unarchive up to 50 entries",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:write",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "entry",
+                        "expected_revision"
+                      ],
+                      "properties": {
+                        "entry": {
+                          "type": "string"
+                        },
+                        "expected_revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "entries"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bulk/unpublish": {
+      "post": {
+        "operationId": "post__v1_bulk_unpublish",
+        "summary": "Atomically unpublish up to 50 entries",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:publish",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "entry",
+                        "expected_published_revision"
+                      ],
+                      "properties": {
+                        "entry": {
+                          "type": "string"
+                        },
+                        "expected_published_revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "entries"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/entries/{id}/archive": {
       "post": {
         "operationId": "post__v1_entries_id_archive",
@@ -4324,6 +4629,385 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Archived"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entries/{id}/presence": {
+      "put": {
+        "operationId": "put__v1_entries_id_presence",
+        "summary": "Renew or leave a short-lived editing session",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "session": {
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "leave": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "session"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Presence"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/discussions": {
+      "get": {
+        "operationId": "get__v1_discussions",
+        "summary": "List my unresolved discussions on active entries",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscussionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entries/{id}/discussions": {
+      "get": {
+        "operationId": "get__v1_entries_id_discussions",
+        "summary": "List private threads on an entry",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscussionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__v1_entries_id_discussions",
+        "summary": "Start a private discussion on a saved revision",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:write|content:approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "field": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "assignee": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "message",
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discussion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/entries/{id}/discussions/{thread}": {
+      "patch": {
+        "operationId": "patch__v1_entries_id_discussions_thread",
+        "summary": "Reply, assign, resolve or reopen a private discussion",
+        "security": [
+          {
+            "managementToken": []
+          }
+        ],
+        "x-required-scope": "content:write|content:approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thread",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "assignee": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "resolved": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discussion"
                 }
               }
             }
@@ -5688,7 +6372,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Asset"
+                  "$ref": "#/components/schemas/AssetDetails"
                 }
               }
             }
@@ -6804,6 +7488,372 @@
       }
     },
     "schemas": {
+      "EntryStructure": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "model_version": {
+            "type": "integer"
+          },
+          "current_model_version": {
+            "type": "integer"
+          },
+          "contract": {
+            "type": "string"
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "keyed": {
+                  "const": true
+                },
+                "minItems": {
+                  "type": "integer"
+                },
+                "maxItems": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "region": {
+                  "type": "string"
+                },
+                "discriminator": {
+                  "type": "string"
+                },
+                "block_types": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "parent_kinds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "definitions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "required": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "fields": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "required",
+                      "fields"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "path",
+                "keyed",
+                "minItems",
+                "maxItems",
+                "definitions"
+              ]
+            }
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "keyed": {
+                  "const": true
+                },
+                "minItems": {
+                  "type": "integer"
+                },
+                "maxItems": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "region": {
+                  "type": "string"
+                },
+                "discriminator": {
+                  "type": "string"
+                },
+                "block_types": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "template": {
+                  "type": "integer"
+                },
+                "present": {
+                  "type": "boolean"
+                },
+                "writable": {
+                  "type": "boolean"
+                },
+                "add_op": {
+                  "enum": [
+                    "set",
+                    "insert",
+                    null
+                  ]
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "kind",
+                      "path"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "path",
+                "keyed",
+                "minItems",
+                "maxItems",
+                "template",
+                "present",
+                "writable",
+                "add_op",
+                "blocks"
+              ]
+            }
+          },
+          "proposal": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "entry.patch"
+              },
+              "entry": {
+                "type": "string"
+              },
+              "expected_revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "action",
+              "entry",
+              "expected_revision"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "revision",
+          "model_version",
+          "current_model_version",
+          "contract",
+          "templates",
+          "containers",
+          "proposal"
+        ]
+      },
+      "Presence": {
+        "type": "object",
+        "properties": {
+          "viewers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "actor",
+                "field"
+              ]
+            }
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "field",
+                "open"
+              ]
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "viewers",
+          "threads",
+          "version"
+        ]
+      },
+      "Discussion": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "entry_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "assignee": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "actor",
+                "message",
+                "created_at"
+              ]
+            }
+          }
+        },
+        "required": [
+          "field",
+          "id",
+          "entry_id",
+          "revision",
+          "version",
+          "assignee",
+          "resolved_by",
+          "created_at",
+          "updated_at",
+          "messages"
+        ]
+      },
+      "DiscussionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Discussion"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
       "ReleaseReview": {
         "type": "object",
         "properties": {
@@ -6921,6 +7971,36 @@
             "items": {
               "type": "object",
               "additionalProperties": true
+            }
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "add",
+                    "remove",
+                    "replace",
+                    "reorder",
+                    "create"
+                  ]
+                },
+                "before": {},
+                "after": {}
+              },
+              "required": [
+                "entry",
+                "path",
+                "kind"
+              ]
             }
           },
           "receipt": {
@@ -7240,6 +8320,20 @@
           "id",
           "locale",
           "translation_key"
+        ]
+      },
+      "BatchResult": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "entries"
         ]
       },
       "Archived": {
@@ -8140,6 +9234,12 @@
                 "model_version"
               ]
             }
+          },
+          "accepted_edits": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            }
           }
         },
         "required": [
@@ -8479,6 +9579,18 @@
                 },
                 "entry_count": {
                   "type": "integer"
+                },
+                "schedule_status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scheduled_for": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -8490,7 +9602,9 @@
                 "actor",
                 "created_at",
                 "published_at",
-                "entry_count"
+                "entry_count",
+                "schedule_status",
+                "scheduled_for"
               ]
             }
           },
@@ -8906,13 +10020,34 @@
           "created_at"
         ]
       },
+      "AssetDetails": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Asset"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "family_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "family_id"
+            ]
+          }
+        ]
+      },
       "AssetPage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Asset"
+              "$ref": "#/components/schemas/AssetDetails"
             }
           },
           "next_cursor": {

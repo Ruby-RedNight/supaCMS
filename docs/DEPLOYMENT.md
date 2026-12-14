@@ -1,6 +1,6 @@
 # Deploy one supaCMS project
 
-This is the deployment recipe for supaCMS 1.0.1. There are two shapes:
+This is the deployment recipe for supaCMS 1.1.0. There are two shapes:
 
 - **Entirely inside Supabase** (v1.0): the API runs as a Supabase Edge Function, `pg_cron` drives scheduled publication, expiration and webhooks through `POST /v1/internal/tick`, and optional Realtime broadcasts announce delivery changes. No external server is required.
 - **Portable Node service**: the same API as a long-lived Node process or container, plus a durable worker.
@@ -136,7 +136,7 @@ Use [.env.example](../.env.example) as the variable inventory. Inject production
 From the source root:
 
 ```sh
-docker build -t supacms:1.0.1 .
+docker build -t supacms:1.1.0 .
 ```
 
 The Dockerfile excludes local data/secrets, runs as the Node user, and starts the API directly so termination signals reach it. It deliberately installs tsx because this release runs TypeScript source. Supply runtime `DATABASE_URL`; embedded storage is for the non-container local quickstart. For a worker, override the command to `node --import tsx scripts/worker.ts` and disable the image's HTTP health check on that worker service. For the bridge, override it to `node --import tsx scripts/showcase-server.ts` and supply its key and port.

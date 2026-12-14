@@ -1,10 +1,12 @@
+import { planReview } from '../../packages/client/src/visual-review.js';
+import { describeContainers, containerRules } from '../entry-structure.js';
 import type { RouteKit } from '../router.js';
 import type { Principal } from '../auth.js';
 import { approvalRequired } from '../access.js';
 import { audit, one } from '../content.js';
 import { ApiError } from '../errors.js';
 import { scheduleExpiration, unpublishRelease } from '../expiration.js';
-import { readable } from '../policies.js';
+import { readable, readableSchema } from '../policies.js';
 import { cancelSchedule, publicationTime, scheduleRelease } from '../scheduling.js';
 import {
   decodeTimeCursor,
@@ -234,6 +236,7 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
           expected_revision: op.expected_revision,
           diff: diff(readable(actor!, op.before ?? {}), readable(actor!, op.data)),
         })),
+        ...(!redactErrors && { edits: planReview(change.operations).edits }),
         receipt: change.result ?? null,
         next: committed
           ? { action: 'stage_exact_revisions', method: 'POST', path: '/v1/releases' }
@@ -256,9 +259,26 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
     'POST',
     '/v1/changesets/:id/commit',
     'content:write',
-    'Validate again and commit all draft changes atomically',
-    {},
-    (tx, _b, actor, c) => commitChanges(tx, id(c.req.param('id')), actor.id),
+    'Validate and commit drafts atomically. Optionally decide each edit in review order.',
+    {
+      accepted_edits: {
+        type: 'array',
+        items: { type: 'boolean' },
+        minItems: 1,
+        description:
+          'One boolean per review.edits item in order. Use reject to decline everything.',
+      },
+    },
+    (tx, b, actor, c) => {
+      if (
+        b.accepted_edits !== undefined &&
+        actor.policy?.read_fields &&
+        !actor.scopes.includes('admin')
+      )
+        throw new ApiError(403, 'field_forbidden', 'Individual decisions require full read access');
+      return commitChanges(tx, id(c.req.param('id')), actor.id, b.accepted_edits);
+    },
+    [],
   );
 
   write(
@@ -286,8 +306,9 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
       await tx.query(
         `SELECT r.id,r.title,r.description,r.state,r.actor,r.created_at,r.published_at,
                 r.baseline_version::text AS baseline_version,r.created_at::text AS cursor_at,
+                s.status AS schedule_status,s.scheduled_for,
                 (SELECT count(*)::integer FROM cms.release_entries re WHERE re.release_id=r.id) AS entry_count
-         FROM cms.releases r
+         FROM cms.releases r LEFT JOIN cms.release_schedules s ON s.release_id=r.id
          WHERE ($1::text IS NULL OR r.state=$1)
            AND ($2::text[] IS NULL OR NOT EXISTS (
              SELECT 1 FROM cms.release_entries re JOIN cms.entries e ON e.id=re.entry_id
@@ -627,8 +648,10 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
               type: s.type ?? 'schema',
               required: m.schema.required?.includes(name) ?? false,
               description: s.description ?? '',
+              ...(s['x-cms-keyed'] ? containerRules(s) : {}),
               ...(s['x-cms-reference'] ? { reference: s['x-cms-reference'] } : {}),
             })),
+          containers: describeContainers(readableSchema(actor, m.schema)).templates,
           contract: `/v1/models/${m.id}/contract`,
         })),
         limits: {
@@ -640,6 +663,7 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
         workflow: [
           { step: 'discover', method: 'GET', path: '/v1/models/{id}/contract' },
           { step: 'inspect', method: 'POST', path: '/v1/query' },
+          { step: 'structure', method: 'GET', path: '/v1/entries/{id}/structure' },
           { step: 'propose', method: 'POST', path: '/v1/changesets' },
           { step: 'review', method: 'GET', path: '/v1/changesets/{id}/review' },
           { step: 'commit_drafts', method: 'POST', path: '/v1/changesets/{id}/commit' },
@@ -652,6 +676,8 @@ export function registerWorkflows({ read, write, query, paths }: RouteKit) {
           'Discover the current schema before writing.',
           'Use a unique Idempotency-Key per intended mutation; reuse it only for an identical retry.',
           'Read expected revisions before changing entries.',
+          'Inspect entry structure for concrete container paths. Read templates[container.template] for block definitions. Add operations to the proposal object and submit it in a changeset operations array for review.',
+          'For keyed arrays, preserve _key on edits. Use insert with a fresh _key or move by key and anchor with before or after. Initialize missing arrays with set. Check the model contract for type-specific fields.',
           'A proposal and draft commit do not publish. Publication requires an explicit operation and grant.',
           'Refetch on conflicts; never guess the current revision.',
         ],

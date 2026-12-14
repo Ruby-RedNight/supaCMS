@@ -286,6 +286,9 @@ async function checkReady(db: Database) {
   await db.query('SELECT 1 FROM cms.publication_history LIMIT 1');
   await db.query('SELECT kind, delivery FROM cms.models LIMIT 1');
   await db.query('SELECT updated_at, published_at FROM cms.entries LIMIT 1');
+  await db.query(
+    'SELECT d.id, d.field, m.version, p.expires_at FROM cms.discussions d JOIN cms.discussion_messages m ON m.thread_id=d.id JOIN cms.entry_presence p ON p.entry_id=d.entry_id LIMIT 0',
+  );
   const role = await db.query("SELECT 1 FROM pg_roles WHERE rolname='supacms_runtime'");
   if (!role.rows.length) throw new Error('Readiness failed: supacms_runtime role is missing');
 }
@@ -344,7 +347,7 @@ export async function initSupabase(options: InitOptions = {}): Promise<InitSumma
   try {
     if (localApiUrl) log(`✓ Local Supabase stack found at ${localApiUrl}`);
     await migrate(db);
-    log('✓ Migrations applied (migrations/001_init.sql)');
+    log('✓ Migrations applied');
 
     await db.exec(await readFile(new URL('../ops/runtime-role.sql', import.meta.url), 'utf8'));
     const password = env.SUPACMS_RUNTIME_PASSWORD;
@@ -394,7 +397,9 @@ export async function initSupabase(options: InitOptions = {}): Promise<InitSumma
     }
 
     await checkReady(db);
-    log('✓ Readiness: delivery_version, publication_history, models, entries, runtime role');
+    log(
+      '✓ Readiness: delivery_version, publication_history, models, entries, discussions, runtime role',
+    );
     log('supaCMS is ready. Point the API at supacms_runtime (never the owner URL).');
     return {
       migrations: 'applied',

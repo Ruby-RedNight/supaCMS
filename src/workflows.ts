@@ -1,3 +1,4 @@
+import { planReview } from '../packages/client/src/visual-review.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Sql } from './db.js';
 import { ApiError, requireValue } from './errors.js';
@@ -283,15 +284,37 @@ export async function validateChanges(tx: Sql, changeset: Row) {
   return { id: changeset.id, valid: errors.length === 0, errors };
 }
 
-export async function commitChanges(tx: Sql, name: string, actor: string) {
+export async function commitChanges(tx: Sql, name: string, actor: string, accepted?: boolean[]) {
   const changeset = await one(tx, 'SELECT * FROM cms.changesets WHERE id=$1 FOR UPDATE', [name]);
   if (changeset.state === 'committed') {
+    if (accepted !== undefined && !isDeepStrictEqual(accepted, changeset.result.accepted_edits))
+      throw new ApiError(
+        409,
+        'changeset_closed',
+        'This proposal was already committed with different decisions',
+      );
     return changeset.result;
   }
   if (changeset.state === 'rejected') {
     throw new ApiError(409, 'changeset_rejected', 'This proposal was rejected; propose a new one');
   }
-  const operations = changeset.operations as Change[];
+  let operations = changeset.operations as Change[];
+  if (accepted !== undefined) {
+    if (
+      !Array.isArray(accepted) ||
+      accepted.some(v => typeof v !== 'boolean') ||
+      !accepted.some(Boolean)
+    )
+      throw new ApiError(
+        422,
+        'invalid_decisions',
+        'Choose at least one edit or reject the proposal',
+      );
+    const { edits, selected } = planReview(operations, accepted);
+    if (accepted.length !== edits.length)
+      throw new ApiError(422, 'invalid_decisions', 'Decide every edit in review order');
+    operations = selected;
+  }
   // Deterministic lock ordering avoids deadlocks between overlapping batches.
   await tx.query('SELECT id FROM cms.entries WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE', [
     operations.map(o => o.entry),
@@ -300,7 +323,7 @@ export async function commitChanges(tx: Sql, name: string, actor: string) {
     "SELECT id FROM cms.models WHERE id=ANY($1::text[]) AND kind='singleton' ORDER BY id FOR UPDATE",
     [operations.filter(o => o.action === 'entry.create').map(o => o.model)],
   );
-  const report = await validateChanges(tx, changeset);
+  const report = await validateChanges(tx, { ...changeset, operations });
   if (!report.valid) {
     const principal = (
       await tx.query('SELECT scopes,policy FROM cms.credentials WHERE id=$1', [actor])
@@ -351,7 +374,12 @@ export async function commitChanges(tx: Sql, name: string, actor: string) {
     await audit(tx, actor, op.action, op.entry, { changeset: name, revision: created.revision });
   }
 
-  const result = { id: name, state: 'committed', entries };
+  const result = {
+    id: name,
+    state: 'committed',
+    entries,
+    ...(accepted && { accepted_edits: accepted }),
+  };
   await tx.query("UPDATE cms.changesets SET state='committed',result=$2 WHERE id=$1", [
     name,
     JSON.stringify(result),

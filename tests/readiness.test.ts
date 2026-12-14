@@ -16,7 +16,7 @@ test('readiness rejects an unmigrated database and works with restricted runtime
     const ready = await app.request('/ready');
     assert.equal(ready.status, 200);
     assert.equal(ready.headers.get('Cache-Control'), 'no-store');
-    assert.deepEqual(await ready.json(), { status: 'ready', version: '1.0.1' });
+    assert.deepEqual(await ready.json(), { status: 'ready', version: '1.1.0' });
     await db.exec('RESET ROLE');
     await db.exec('DELETE FROM cms.delivery_version');
     assert.equal((await app.request('/ready')).status, 503);

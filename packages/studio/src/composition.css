@@ -1,0 +1,254 @@
+.compositionView {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  color: #193d35;
+  font:
+    16px/1.55 'DM Sans Variable',
+    system-ui;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.siteDemo .wideRegion {
+  max-width: 1160px;
+  margin: 38px auto;
+}
+.preview .compositionView {
+  padding: 16px;
+}
+.siteBlockEditor .compositionView {
+  margin: 12px;
+}
+.compositionColumns,
+.compositionSlot,
+.gearList,
+.compositionGrid,
+.gearGrid {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.compositionColumns,
+.gearList[data-count='2'],
+.compositionGrid[data-count='2'] > .compositionSlot {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.compositionColumns[data-split='Wider left'] {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.compositionColumns[data-split='Wider right'] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.compositionGrid > .compositionSlot,
+.gearList {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.compositionGrid[data-count='4'] > .compositionSlot {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.compositionSlot {
+  grid-auto-rows: auto;
+  align-content: stretch;
+}
+.compositionChild {
+  position: relative;
+  min-width: 0;
+  display: grid;
+}
+.featureCard,
+.testimonialCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: clamp(18px, 4cqw, 44px);
+  border-radius: 12px;
+  background: #e6efea;
+}
+.featureCard[data-tone='forest'] {
+  background: #163f37;
+  color: #f6fbf7;
+}
+.featureCard[data-tone='sand'],
+.testimonialCard {
+  background: #f4e9d6;
+  color: #503c23;
+}
+.featureCard small {
+  font:
+    650 11px/1.25 'DM Sans Variable',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: inherit;
+}
+.featureCard strong,
+.gearGrid > strong,
+.compositionGrid > strong {
+  font:
+    bold clamp(21px, 3cqw, 34px)/1.12 Georgia,
+    serif;
+  letter-spacing: -0.02em;
+}
+.testimonialCard > span {
+  font:
+    italic clamp(19px, 2.6cqw, 30px)/1.38 Georgia,
+    serif;
+}
+.testimonialCard cite {
+  font:
+    600 13px/1.4 'DM Sans Variable',
+    sans-serif;
+}
+.gearGrid {
+  container-type: inline-size;
+}
+.gearCard {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  font-size: 14px;
+}
+.gearIcon {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #e1e9df;
+  height: clamp(82px, 17cqw, 188px);
+  min-width: 0;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.gearIcon[data-gear='flask'] {
+  background: #f5e3d6;
+  color: #994d29;
+}
+.gearIcon[data-gear='shell'] {
+  background: #e1e8ef;
+  color: #355067;
+}
+.gearIcon svg {
+  width: clamp(34px, 6cqw, 74px);
+  height: auto;
+}
+.compositionView[data-editable] .compositionRow,
+.siteBlocks[data-supacms-edit]:not([data-supacms-active]) .compositionRow {
+  cursor: pointer;
+  outline: 1px dashed #38796270;
+  outline-offset: 3px;
+}
+.compositionView[data-editable] .compositionRow:hover,
+.siteBlocks[data-supacms-edit]:not([data-supacms-active]) .compositionRow:hover,
+.compositionSlot[data-over='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.compositionChild[draggable='true'] {
+  cursor: grab;
+}
+.compositionChild[draggable='true']:hover {
+  box-shadow: 0 0 0 2px #238466;
+  border-radius: 12px;
+}
+.compositionView .cardGrip {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  background: white;
+  color: #38685a;
+  border-radius: 4px;
+}
+.compositionView .addToSlot {
+  border: 1px dashed #8bb3a8;
+  font-size: 12px;
+  align-self: end;
+  color: var(--accent);
+  height: 30px;
+  min-height: 30px;
+}
+@container (max-width: 630px) {
+  .compositionGrid[data-count] > .compositionSlot {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 440px) {
+  .compositionColumns[data-split],
+  .compositionGrid[data-count] > .compositionSlot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compositionColumns[data-order='Right first'] > [data-slot='right'] {
+    order: -1;
+  }
+  .gearList[data-count] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 235px) {
+  .gearList[data-count] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.compositionCanvas .canvasAdd {
+  margin: 6px 5%;
+  width: 90%;
+  border: 1px dashed var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+}
+.proposalLink {
+  display: block;
+  margin: 8px 0;
+  color: var(--accent);
+}
+.proposalBar {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 5px 18px #19383215;
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+.proposalBar span {
+  font-size: 13px;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.proposalBar button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+.siteDemo .wideRegion {
+  scroll-margin-top: 105px;
+}
+.proposalBar b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 48%;
+}
+@media (max-width: 650px) {
+  .proposalBar b {
+    max-width: 70%;
+    font-size: 13px;
+  }
+  .proposalBar span {
+    font-size: 12px;
+  }
+  .proposalBar button {
+    padding: 5px 8px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+}

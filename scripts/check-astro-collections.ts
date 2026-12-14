@@ -11,7 +11,7 @@ import {chromium} from '@playwright/test';
 import {createApp} from '../src/app.js';
 import {connect,migrate} from '../src/db.js';
 import {issueToken} from '../src/auth.js';
-import {SupaCMS} from '../src/sdk.js';
+import {siteBlockRegistry,submissionModel,SupaCMS} from '../src/sdk.js';
 
 const cwd=fileURLToPath(new URL('../examples/fieldnotes/',import.meta.url));
 const astro=fileURLToPath(new URL('../examples/fieldnotes/node_modules/astro/bin/astro.mjs',import.meta.url));
@@ -20,7 +20,11 @@ let server:ReturnType<typeof serve>|undefined, site:ChildProcess|undefined;
 let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
 try {
  await migrate(db);
- const api=createApp(db,{rateLimit:0});
+ const api=createApp(db,{rateLimit:0,storage:{
+  bucket:'test',async upload(path){return {path,token:'',signedUrl:'https://example.org/upload'};},
+  async info(){return {size:10,mime:'image/svg+xml',etag:'example'};},
+  async download(){return '/illustration.svg';}
+ }});
  server=serve({fetch:api.fetch,hostname:'127.0.0.1',port:0});await once(server,'listening');
  const cmsUrl='http://127.0.0.1:'+(server.address() as {port:number}).port;
  const portProbe=createServer();portProbe.listen(0,'127.0.0.1');await once(portProbe,'listening');
@@ -29,12 +33,23 @@ try {
  const cms=new SupaCMS(cmsUrl,await issueToken(db,'astro-test',['admin']));
  const write=(path:string,body:unknown,method='post')=>cms.raw(method,path,{body,idempotencyKey:randomUUID()});
  const str={type:'string'};
+ await write('/v1/models',submissionModel);
+ const formToken=await issueToken(db,'forms',['content:write'],[submissionModel.id]);
+ await write('/v1/assets',{id:'illustration',size:10,mime_type:'image/svg+xml'});
+ await write('/v1/assets/illustration/finalize',{});
  await write('/v1/models',{id:'fn-author',schema:{type:'object',properties:{name:str,bio:str,route:{...str,'x-cms-path':true}},required:['name','bio','route']}});
- await write('/v1/models',{id:'fn-story',schema:{type:'object',properties:{title:str,summary:str,category:str,route:{...str,'x-cms-path':true},author:{...str,'x-cms-reference':'fn-author'},body:{'x-cms-richtext':true},meta:{type:'object'},next:{'x-cms-link':{models:['fn-story']}}},required:['title','summary','category','route','author','body','meta']}});
+ await write('/v1/models',{id:'fn-story',schema:{type:'object',properties:{components:siteBlockRegistry.container(),title:str,summary:str,category:str,route:{...str,'x-cms-path':true},author:{...str,'x-cms-reference':'fn-author'},body:{'x-cms-richtext':true},meta:{type:'object'},next:{'x-cms-link':{models:['fn-story']}}},required:['title','summary','category','route','author','body','meta']}});
  await write('/v1/models',{id:'fn-guide',schema:{type:'object',properties:{title:str,summary:str,chapter:str,topic:str,order:{type:'integer'},body:{'x-cms-richtext':true}},required:['title','summary','chapter','topic','order','body']}});
  const body=[{_type:'block',_key:'body',style:'normal',children:[{_type:'span',_key:'text',text:'A rendered <script> is plain text.',marks:['strong','em']}],markDefs:[]}];
  const base={summary:'Test collection delivery',category:'Practice',author:'fn-author',body,meta:{readingTime:3,edition:'Test'}};
- const story={...base,title:'Published story',route:'/journal/test-story',next:{_type:'link',kind:'internal',entry:'fn-related'}};
+ const components=[
+  {_key:'links',kind:'navigation',label:'Browse',items:[{kind:'link',_key:'home',label:'All stories',href:'/'}]},
+  {_key:'gallery',kind:'carousel',heading:'Illustrations',slides:['First','Second'].map(alt=>({_key:alt,kind:'slide',image:'illustration',alt}))},
+  {_key:'answers',kind:'faq',questions:[{_key:'one',kind:'question',question:'Who writes this?',answer:'Our editors.'}]},
+  {_key:'contact',kind:'form',heading:'Write to us',submitLabel:'Send note',success:'Note received.',fields:[{_key:'note',kind:'input',type:'textarea',label:'Note',required:true}]},
+  {_key:'more',kind:'cta',heading:'More stories',href:'/journal/related',label:'Read another'}
+ ];
+ const story={...base,components,title:'Published story',route:'/journal/test-story',next:{_type:'link',kind:'internal',entry:'fn-related'}};
  for(const entry of [
   {id:'fn-author',model:'fn-author',data:{name:'Test Author',bio:'An author',route:'/authors/test-author'}},
   {id:'fn-related',model:'fn-story',data:{...base,title:'Related story',route:'/journal/related'}},
@@ -46,7 +61,7 @@ try {
  }
  await write('/v1/entries/fn-story',{expected_revision:1,data:{...story,title:'First draft'}},'put');
  await write('/v1/preview-targets',{id:'astro',url:origin+'/api/preview/enter'});
- const env={...process.env,FIELDNOTES_CMS_URL:cmsUrl,FIELDNOTES_ORIGIN:origin,HOST:'127.0.0.1',PORT:String(port)};
+ const env={...process.env,FIELDNOTES_FORM_TOKEN:formToken,FIELDNOTES_CMS_URL:cmsUrl,FIELDNOTES_ORIGIN:origin,HOST:'127.0.0.1',PORT:String(port)};
  async function run(args:string[]) {
   const child=spawn(process.execPath,args,{cwd,env,stdio:'inherit'});
   const [code]=await once(child,'exit');assert.equal(code,0,args.join(' '));
@@ -89,19 +104,48 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
   ? {executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}
   : existsSync(chromium.executablePath()) ? {channel:'chromium'} : {channel:'chrome'})});
+ const publicPage=await browser.newPage();
+ publicPage.setDefaultTimeout(5000);
+ await publicPage.route('**/illustration.svg',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>'}));
+ await publicPage.goto(origin+'/journal/test-story');
+ assert.ok(!published.html.includes(formToken));
+ assert.equal(await publicPage.getByRole('navigation',{name:'Browse'}).getByRole('link').getAttribute('href'),'/');
+ await publicPage.getByRole('button',{name:'Next slide'}).click();
+ await publicPage.getByAltText('Second').waitFor();
+ assert.equal(await publicPage.getByAltText('Second').evaluate(img=>(img as HTMLImageElement).naturalWidth),80);
+ await publicPage.getByText('Who writes this?').click();
+ await publicPage.getByText('Our editors.').waitFor();
+ assert.equal(await publicPage.getByRole('link',{name:'Read another'}).getAttribute('href'),'/journal/related');
+ await publicPage.getByLabel('Note *',{exact:true}).fill('A message from Astro');
+ await publicPage.getByRole('button',{name:'Send note'}).click();
+ await publicPage.getByText('Note received.').waitFor();
+ const submissions=await cms.raw('get','/v1/entries',{query:{model:submissionModel.id}});
+ assert.equal(submissions.items[0].data.answers[0].value,'A message from Astro');
+ assert.equal(submissions.items[0].data.field,'components');
+ await publicPage.close();
+ console.log('✓ Five SDK blocks rendered outside Studio and saved a private response');
  const context=await browser.newContext();
  const [cookieName,...cookieValue]=live.cookie.split('=');
  await context.addCookies([{name:cookieName,value:cookieValue.join('='),url:origin,httpOnly:true,sameSite:'Lax'}]);
  const tab=await context.newPage();const errors:string[]=[];tab.on('pageerror',e=>errors.push(e.message));
  await tab.goto(origin+'/journal/test-story');
  await tab.getByRole('region',{name:'Supa CMS preview'}).waitFor();
- await tab.getByRole('status').filter({hasText:'Live · watching this page'}).waitFor();
+ assert.equal(await tab.locator('[data-site-block=form] form').count(),0);
+ await tab.getByRole('status').filter({hasText:'Select a field to edit'}).waitFor();
  // Establish the dock's initial version before changing the content it watches.
  await tab.waitForResponse(r=>r.url().endsWith('/api/preview/version')&&r.ok());
  await write('/v1/entries/fn-story',{expected_revision:2,data:{...story,title:'Edited live draft'}},'put');
  await tab.getByRole('heading',{name:'Edited live draft',exact:true}).waitFor({timeout:15000});
+
+ await tab.locator('h1[data-cms-field="/title"]').click();
+
+ await tab.locator('h1[data-cms-field="/title"]').fill('Local edits');
+ await tab.getByRole('button',{name:'Cancel'}).click();
+ assert.equal(await tab.locator('h1[data-cms-field="/title"]').innerText(),'Edited live draft');
+ await tab.getByRole('button',{name:'Preview options'}).click();
  await tab.getByRole('button',{name:'Inspect',exact:true}).click();
  await tab.locator('.prose strong').click();
+ assert.equal(await tab.locator('[contenteditable]').count(),0);
  assert.match(await tab.locator('#supacms-preview-dock .source').innerText(),/fn-story → \/body\/@body/);
  assert.deepEqual(errors,[]);
  const views=await Promise.all([page('/journal/test-story'),page('/journal/test-story',live.cookie),page('/journal/test-story',frozen.cookie)]);

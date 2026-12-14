@@ -33,6 +33,10 @@ try {
     assert.equal(createHash('sha256').update(await readFile(join(source, name))).digest('hex'), expected, name);
   }
   await run('npm', ['ci', '--prefer-offline'], source);
+  for (const pkg of ['client', 'studio']) {
+    await run('npm', ['ci', '--prefer-offline', '--prefix', 'packages/' + pkg], source);
+  }
+  await run('npm', ['run', 'studio:build'], source);
   await run('npm', ['run', 'migrate'], source);
   await writeFile(join(source, 'release-smoke.ts'), `
 import assert from 'node:assert/strict';
@@ -91,7 +95,7 @@ try {
   await run('node', ['-e', "require('fs').mkdirSync(process.argv[1])", consumer], work);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({private: true, type: 'module'}));
   await run('npm', ['install', '--prefer-offline', join(artifacts, `supacms-client-${manifest.version}.tgz`)], consumer);
-  await run('node', ['--input-type=module', '-e', "for (const name of ['@supacms/client','@supacms/client/delivery','@supacms/client/server','@supacms/client/preview','@supacms/client/tanstack','@supacms/client/next','@supacms/client/astro']) await import(name); console.log('Packaged SDK imports passed in a separate consumer')"], consumer);
+  await run('node', ['--input-type=module', '-e', "for (const name of ['@supacms/client','@supacms/client/blocks','@supacms/client/delivery','@supacms/client/server','@supacms/client/preview','@supacms/client/tanstack','@supacms/client/next','@supacms/client/astro']) await import(name); console.log('Packaged SDK imports passed in a separate consumer')"], consumer);
   await run('node', ['--import', 'tsx', 'scripts/verify-mcp-package.ts', join(artifacts, `supacms-mcp-${manifest.version}.tgz`)], source);
   console.log('Release verification passed. No hosted services or existing content were changed.');
 } finally {

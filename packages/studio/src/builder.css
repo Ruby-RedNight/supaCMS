@@ -1,0 +1,380 @@
+.pageSlice {
+  background: #fffdfa;
+  color: #163d35;
+  padding: clamp(22px, 6cqi, 60px) 8%;
+  text-align: left;
+  font:
+    17px/1.65 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.pageSlice[data-tone='pine'] {
+  background: #153f36;
+  color: #f9f5eb;
+}
+.pageSlice[data-tone='sand'] {
+  background: #f3e9d9;
+  color: #473820;
+}
+.pageSlice :is(h3, p, blockquote, cite) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  letter-spacing: normal;
+}
+.pageSlice h3 {
+  font-weight: bold;
+  font-size: 1.55em;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.pageSlice[data-kind='hero'] {
+  text-align: center;
+  padding-block: 12%;
+}
+.pageSlice[data-kind='hero'] h3 {
+  font-size: clamp(28px, 8cqi, 54px);
+}
+.pageSlice h3 + p,
+.pageSlice .sliceImage + p {
+  margin-top: 12px;
+}
+.pageSlice blockquote {
+  font:
+    italic 1.35em/1.45 Georgia,
+    serif;
+}
+.pageSlice cite {
+  display: block;
+  margin-top: 14px;
+  font:
+    600 13px/1.4 system-ui,
+    sans-serif;
+}
+.pageSlice cite::before {
+  content: '— ';
+}
+.pageSlice .sliceImage img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 5px;
+}
+.pageSlice .sliceImage + h3 {
+  margin-top: 20px;
+}
+.pageSlice[data-kind='image'] p {
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+.pageSlice .sliceLink {
+  margin-top: 20px;
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 24px;
+  padding: 10px 18px;
+  font:
+    600 14px/1.4 system-ui,
+    sans-serif;
+  text-decoration: none;
+  color: inherit;
+}
+.pageSlice .sliceMissing {
+  border: 1px dashed currentColor;
+  opacity: 0.7;
+  padding: 40px 12px;
+  text-align: center;
+}
+.layoutShortcut {
+  width: 100%;
+  margin-top: 12px;
+  color: var(--accent);
+  font-size: 13px;
+  justify-content: flex-start;
+}
+.layoutShortcut small {
+  margin-left: auto;
+  font-weight: 500;
+}
+.pageBuilder {
+  display: grid;
+  gap: 10px;
+  outline: none;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sectionList {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sectionCard {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  scroll-margin: 12px;
+}
+.sectionCard[data-active='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--tint);
+}
+.sectionHeading,
+.sectionActions,
+.sectionPickerHead,
+.sectionTones,
+.undoSlice {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sectionHeading {
+  padding: 5px;
+}
+.sectionHeading > span {
+  cursor: grab;
+  color: var(--sub);
+  display: flex;
+  padding: 10px 3px;
+}
+.sectionHeading button {
+  justify-content: flex-start;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  gap: 12px;
+  padding: 5px 8px;
+  color: var(--accent);
+}
+.sectionHeading button span,
+.sliceLibrary button b,
+.sliceLibrary button small {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.sectionHeading button b,
+.sectionHeading button small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sectionHeading button b {
+  color: #203331;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sectionHeading button small {
+  font-size: 11px;
+  font-weight: 500;
+}
+.sectionHeading button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.sectionCard fieldset {
+  margin: 0;
+  padding: 10px 12px 14px;
+  min-width: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.sectionActions,
+.sectionTones,
+.sectionPickerHead,
+.undoSlice {
+  flex-wrap: wrap;
+}
+.sectionActions button,
+.sectionTones button,
+.sectionPickerHead button,
+.undoSlice button {
+  font-size: 12px;
+  min-height: 34px;
+  padding: 6px 9px;
+}
+.sectionActions button:last-child,
+.sectionPickerHead button:last-child {
+  margin-left: auto;
+}
+.sectionActions button:last-child {
+  color: #a53827;
+}
+.sliceControls label {
+  margin: 12px 0 0;
+}
+.sliceControls input,
+.sliceControls textarea {
+  font-weight: 400;
+  margin-top: 5px;
+  font-size: 14px;
+}
+.sliceControls .commands,
+.sectionTones {
+  margin-top: 12px;
+}
+.sectionTones button {
+  flex: auto;
+}
+.sectionTones button span {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  border: 1px solid #cad4d1;
+  border-radius: 50%;
+  background: #fffdfa;
+}
+.sectionTones button span[data-tone='pine'] {
+  background: #153f36;
+}
+.sectionTones button span[data-tone='sand'] {
+  background: #f3e9d9;
+}
+.pageBuilder button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.badSectionLink {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #a53827;
+}
+.undoSlice {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.sectionAdder .addSlice {
+  width: 100%;
+  color: var(--accent);
+  border: 1px dashed #97b9ae;
+}
+.sectionPickerHead {
+  margin-bottom: 8px;
+}
+.sliceKinds,
+.sliceLibrary {
+  display: grid;
+  gap: 7px;
+}
+.sliceKinds {
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+}
+.sliceKinds button {
+  justify-content: flex-start;
+  padding: 12px 8px;
+  font-size: 13px;
+}
+.sliceKinds button svg {
+  color: var(--accent);
+}
+.sliceLibrary {
+  max-height: 300px;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sliceLibrary button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: flex-start;
+  gap: 1px;
+  text-align: left;
+  font-weight: 500;
+}
+.sectionCanvas .canvasRow {
+  position: relative;
+
+  scroll-margin: 8px;
+}
+.canvasRow .pickSlice {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  background: none;
+  border: 1px dashed #70c9b488;
+  padding: 0;
+  align-items: flex-start;
+  justify-content: flex-end;
+  border-radius: 5px;
+}
+.canvasRow .pickSlice:hover:not(:disabled),
+.canvasRow .pickSlice:focus-visible,
+.canvasRow[data-active='true'] .pickSlice {
+  background: #0a976013;
+  border: 2px solid #26b894;
+  outline: none;
+}
+.pickSlice span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 0 0 0 6px;
+  background: #086553;
+  color: white;
+  padding: 4px 10px;
+  font:
+    600 12px/1.4 'DM Sans Variable',
+    sans-serif;
+  opacity: 0;
+}
+.pickSlice:is(:hover, :focus-visible) span,
+.canvasRow[data-active='true'] span {
+  opacity: 1;
+}
+.canvasRow[data-drop='true'],
+.sectionCard[data-drop='true'] {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.sectionCanvas .startLayout {
+  width: 84%;
+  margin: 0 8% 8%;
+  padding: 14px;
+  font-size: 13px;
+  border: 1px dashed #97b9ae;
+  background: none;
+  color: var(--accent);
+}
+.sectionCanvas .insertSlice {
+  position: absolute;
+  z-index: 3;
+  bottom: -12px;
+  left: calc(50% - 13px);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: white;
+  background: var(--accent);
+  border: 2px solid white;
+  border-radius: 100%;
+  box-shadow: 0 2px 5px #19352533;
+  opacity: 0.5;
+}
+.sectionCanvas .canvasRow:is(:hover, :focus-within, [data-active='true']) .insertSlice {
+  opacity: 1;
+}
+.sectionCanvas .insertSlice:hover:not(:disabled) {
+  background: #084639;
+}
+.sectionCanvas:has(.insertSlice) {
+  padding-bottom: 16px;
+}
+.sectionCanvas .canvasKinds {
+  position: relative;
+  z-index: 1;
+  padding: 14px;
+  background: #f5faf8;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: #19372d;
+  font:
+    14px/1.4 'DM Sans Variable',
+    sans-serif;
+}
+.sectionCanvas .sectionPickerHead button {
+  margin-left: auto;
+}

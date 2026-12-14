@@ -1,0 +1,83 @@
+.editorhead .row {
+  flex-wrap: wrap;
+}
+.editorhead .tabs {
+  gap: 14px;
+  overflow-x: auto;
+  justify-content: flex-start;
+  scrollbar-width: thin;
+}
+.editorhead .tabs button {
+  flex: none;
+}
+.editorhead .autosave {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sub);
+  gap: 5px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.editorhead .autosave input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  padding: 0;
+  margin: 0;
+}
+.editorhead .autosave:has(input:checked) {
+  color: var(--accent);
+}
+.editorhead .row .autosaveState {
+  font-size: 12px;
+  color: var(--sub);
+}
+.editorhead .row .autosaveState:empty {
+  display: none;
+}
+.editorhead .row .autosaveState button {
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.editor {
+  container: studio-editor / inline-size;
+}
+@container studio-editor (max-width:600px) {
+  .editorhead .tabs button svg {
+    display: none;
+  }
+  .editorhead .tabs {
+    gap: 12px;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .editorhead .tabs button {
+    font-size: 12px;
+    padding-block: 7px;
+  }
+}
+.mergeField button {
+  display: block;
+  white-space: normal;
+  text-align: left;
+  width: 100%;
+  margin: 8px 0;
+}
+.mergeField button span {
+  display: block;
+  white-space: pre-wrap;
+  max-height: 155px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  margin-top: 6px;
+}
+.mergeField button[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.mergeField summary {
+  cursor: pointer;
+  color: var(--sub);
+}

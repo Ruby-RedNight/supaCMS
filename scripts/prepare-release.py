@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'dist' / 'release'
 DIRECTORIES = ('src', 'scripts', 'migrations', 'ops', 'supabase', 'fixtures', 'tests', 'evals', 'docs', 'agent-kit')
 FILES = ('package.json', 'package-lock.json', 'tsconfig.json', 'playwright.config.ts', '.env.example', '.gitignore', '.prettierrc.json', '.prettierignore', 'Dockerfile', '.dockerignore', 'openapi.json')
-EXCLUDED = {'node_modules', 'dist', '.git', '.astro', '.data', '.local-logs', '__pycache__', '.DS_Store'}
+EXCLUDED = {'node_modules', 'dist', 'test-results', 'playwright-report', '.git', '.astro', '.data', '.local-logs', '__pycache__', '.DS_Store'}
 
 
 def copy_file(source, destination):
@@ -67,10 +67,11 @@ def main():
         for name in DIRECTORIES:
             copy_tree(ROOT / name, stage / name)
         copy_tree(ROOT / 'packages' / 'client', stage / 'packages' / 'client')
+        copy_tree(ROOT / 'packages' / 'studio', stage / 'packages' / 'studio')
         copy_tree(ROOT / 'packages' / 'mcp', stage / 'packages' / 'mcp')
         copy_tree(ROOT / 'examples' / 'fieldnotes', stage / 'examples' / 'fieldnotes')
         copy_file(ROOT / 'local-stack' / 'supabase' / 'config.toml', stage / 'local-stack' / 'supabase' / 'config.toml')
-        required = ('migrations/001_init.sql', 'ops/runtime-role.sql', 'ops/pg-cron-tick.sql', 'supabase/config.toml', 'supabase/functions/supacms/index.ts', 'supabase/functions/supacms/app.bundle.js', 'supabase/functions/supacms/deno.json', 'scripts/init-supabase.ts', 'scripts/dev-supabase.ts', 'scripts/build-edge.ts', 'src/preview-session.ts', 'src/preview-dock.ts', 'packages/client/package.json', 'packages/mcp/src/cli.ts', 'evals/harness.ts', 'examples/fieldnotes/README.md', 'agent-kit/skills/supacms-integrate/SKILL.md')
+        required = ('migrations/001_init.sql', 'migrations/002_discussions.sql', 'migrations/003_collaboration.sql', 'ops/runtime-role.sql', 'ops/pg-cron-tick.sql', 'supabase/config.toml', 'supabase/functions/supacms/index.ts', 'supabase/functions/supacms/app.bundle.js', 'supabase/functions/supacms/deno.json', 'scripts/init-supabase.ts', 'scripts/dev-supabase.ts', 'scripts/build-edge.ts', 'src/preview-session.ts', 'src/preview-dock.ts', 'packages/client/package.json', 'packages/studio/package.json', 'packages/mcp/src/cli.ts', 'evals/harness.ts', 'examples/fieldnotes/README.md', 'agent-kit/skills/supacms-integrate/SKILL.md')
         for name in required:
             if not (stage / name).is_file():
                 raise RuntimeError(f'Missing release file: {name}')
@@ -83,7 +84,7 @@ def main():
     copy_file(ROOT / 'openapi.json', OUTPUT / 'openapi.json')
     artifacts = ('supacms-source.tar.gz', f'supacms-client-{version}.tgz', f'supacms-mcp-{version}.tgz', 'supacms-agent-kit.tar.gz', 'openapi.json')
     checksums = {name: hashlib.sha256((OUTPUT / name).read_bytes()).hexdigest() for name in artifacts}
-    manifest = {'version': version, 'channel': 'unreleased-developer-preview', 'licensing': 'selected-see-LICENSE' if (ROOT / 'LICENSE').exists() else 'decision-pending', 'artifacts': checksums, 'verification': 'Run npm run release:verify; hosted checks are separate. This manifest is not launch approval.'}
+    manifest = {'version': version, 'channel': 'self-hosted', 'licensing': 'selected-see-LICENSE' if (ROOT / 'LICENSE').exists() else 'decision-pending', 'artifacts': checksums, 'verification': 'Run npm run release:verify; hosted checks are separate. This manifest is not launch approval.'}
     (OUTPUT / 'release-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     checksums['release-manifest.json'] = hashlib.sha256((OUTPUT / 'release-manifest.json').read_bytes()).hexdigest()
     (OUTPUT / 'SHA256SUMS').write_text(''.join(f'{value}  {name}\n' for name, value in checksums.items()))

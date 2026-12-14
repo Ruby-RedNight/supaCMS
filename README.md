@@ -1,14 +1,17 @@
 # supaCMS
 
-An API-first content layer for Supabase, preparing its first self-hosted developer preview. Agents can define content models, write validated entries, publish exact revisions, and create scoped live or frozen previews. Website ingestion remains a separate future API client.
+supaCMS is a self-hosted CMS for Supabase. Editors can work in Studio or on a live preview of their site. Your own tools can inspect the same schemas, propose changes through HTTP or MCP, and leave publication to a reviewer.
 
-Atomic changesets and multi-entry releases are also implemented. They provide the complete propose → diff → validate → commit → preview → publish path through the API.
+[Try Studio and build a page](docs/STUDIO.md) · [Connect an existing site](docs/DEMO-PORTABILITY.md) · [What changed in 1.1](CHANGELOG.md#110)
 
 Releases can publish and unpublish at specified dates and times, with durable scheduling, cancellation, rescheduling, retries, and observable failures. The core also includes signed webhooks, pinned reusable components, validated references, Supabase Storage assets, model-scoped agent credentials, independent approvals, a typed TypeScript client, and an MCP server.
 
 v1.0 adds per-model delivery policies (`public`, `authenticated` via Supabase Auth JWTs, `private`), singleton models, idiomatic `PATCH`/`DELETE` routes and Studio listing APIs, and a remote Streamable HTTP `/mcp` endpoint. It can also run entirely inside Supabase: an Edge Function, a Vault-backed `pg_cron` tick, optional Realtime broadcasts and one-command onboarding (`npm run supabase:init`). That path is verified locally, not yet on a hosted project; see [Run inside Supabase](#run-inside-supabase).
 
 ## Start here
+
+- [Define blocks and inspect editable page structure from your harness](packages/client/README.md#registered-blocks-and-visual-composition)
+- [Try visual composition and preview a proposed page](packages/studio/README.md#visual-composition-and-proposal-previews)
 
 - [Agent-first Supabase CMS roadmap](docs/AGENT-FIRST-ROADMAP.md)
 - [Install and connect an agent](docs/QUICKSTART.md)
@@ -17,7 +20,7 @@ v1.0 adds per-model delivery policies (`public`, `authenticated` via Supabase Au
 - [Launch plan and remaining gates](docs/LAUNCH.md)
 - [Prepare and verify a release](docs/RELEASING.md)
 
-`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). Version 1.0.1 is not yet published to npm or deployed as a hosted service. The local Astro workshop is not a public administrative UI.
+`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). Install version 1.1.0 from the release archives. Studio ships in the source archive. The SDK and MCP launcher are also available as installable tarballs.
 
 ## Local development
 
@@ -39,6 +42,10 @@ Local-only defaults apply only when the function sees the Supabase CLI gateway (
 ## Agent recipes and skills
 
 Start with the [shareable agent kit](agent-kit/README.md) for content modeling and editing skills, composition and navigation recipes, and API-tested examples. Pages are ordinary collections; these recipes are optional conventions that agents can adapt to your project.
+
+## Studio
+
+Run `npm ci --prefix packages/studio` and `npm run studio` from a checkout with the root and SDK dependencies installed. Open http://127.0.0.1:4312 for a disposable Studio demo. Use Home for recent work and pending reviews, or press Command-K or Control-K to jump to a collection. Select up to 50 entries in the Content Explorer to edit drafts, publish or schedule a release, or manage archived content. Open an entry for previews, optional draft autosave, discussions, translations and revision comparisons. To edit on the demo site, choose Open site and click a marked field. Switch to Preview to hide the editing cues. Existing installations need migrations 002 and 003 for discussions, inline comments and editor presence. See [Studio setup and in-context editing](packages/studio/README.md) for connecting a real project or linking from a site's preview dock.
 
 ## Preview lab
 
@@ -91,7 +98,7 @@ supabase functions deploy supacms --no-verify-jwt
 # then run ops/pg-cron-tick.sql in the SQL editor
 ```
 
-- `npm run supabase:init` uses the owner `DATABASE_URL` to apply `migrations/001_init.sql` and `ops/runtime-role.sql`. It sets the `supacms_runtime` password from `SUPACMS_RUNTIME_PASSWORD`, verifies or creates a private Storage bucket of at most 50 MiB, maps an Auth user to an admin identity, issues a one-time bootstrap token, and checks readiness. It is idempotent and never prints secrets.
+- `npm run supabase:init` uses the owner `DATABASE_URL` to apply pending SQL files in `migrations/` and `ops/runtime-role.sql`. It sets the `supacms_runtime` password from `SUPACMS_RUNTIME_PASSWORD`, verifies or creates a private Storage bucket of at most 50 MiB, maps an Auth user to an admin identity, issues a one-time bootstrap token, and checks readiness. It is idempotent and never prints secrets.
 - The function serves `/health`, `/ready`, `/openapi.json`, `/mcp` and `/v1/*` under `/functions/v1/supacms/`, connects as `supacms_runtime` through the transaction pooler (`DATABASE_POOL_MAX` defaults to 3), and verifies Supabase Auth JWTs itself.
 - `ops/pg-cron-tick.sql` calls `POST /v1/internal/tick` every minute with a `WORKER_SECRET` read from Vault. Each tick drains up to 25 scheduled releases, expirations and webhook deliveries.
 - With `SUPACMS_REALTIME_ENABLED=true` on the function (`SUPABASE_REALTIME_ENABLED` on a Node server), publication changes broadcast `{ version }` (the same value as `GET /v1/content-version`) on topic `supacms:delivery`, event `delivery_version`, after commit. Polling remains the fallback.
@@ -316,6 +323,12 @@ Delivery is **at least once**, without a cross-event ordering guarantee. Receive
 
 The API and standalone worker run delivery automatically when the encryption key is configured. Multiple workers are supported by database leases. No outbound hooks are sent unless a subscription has been explicitly registered.
 
+## Built-in site blocks
+
+See [the demo portability audit](docs/DEMO-PORTABILITY.md) for the shared menu workflow, reusable SDK features and site integration requirements.
+
+Use [the site block library](packages/client/README.md#built-in-site-blocks) to render navigation menus, carousels, forms, FAQs and calls to action on an existing site. Import `@supacms/client/blocks` for the browser or server, and `@supacms/client/blocks.css` for optional styles. The [Fieldnotes article template](examples/fieldnotes/src/pages/journal/%5Bslug%5D.astro) and [form route](examples/fieldnotes/src/pages/supacms/forms.ts) use the same package outside Studio.
+
 ## TypeScript SDK and MCP
 
 Generate the checked-in contract and types with `npm run sdk:generate`. The SDK has typed route names, methods, request bodies, parameters, responses, and explicit retry keys:
@@ -334,7 +347,7 @@ const publicPage = await cms.request('get', '/v1/content/{id}', {
 
 Public reads omit the management token with `token: null`; preview reads provide their preview token. Dynamic content fields use the model’s JSON Schema at runtime. `CMSApiError` includes `status`, `code`, and `details`. Requests have a 30-second default timeout and reject redirects; pass an `AbortSignal` to override. Retries are explicit: reuse the same idempotency key and identical body after a transport interruption.
 
-Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-1.0.1.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
+Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-1.1.0.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
 
 MCP tools are generated from the same OpenAPI contract, each under a stable semantic name defined in `src/mcp-groups.ts` (for example `propose_changeset`, `review_changeset`, `commit_changeset`, `publish_release`). `create_entry` accepts `body` and an optional `idempotency_key`; `get_entry` accepts `path: { id }`. When `idempotency_key` is omitted the MCP server generates a fresh key per call; pass your own to make a retry return the original result instead of writing twice. Tools expose required scopes and read/write annotations, validate their arguments, and return structured API errors. Every call goes through the HTTP API’s authorization and transaction rules. The MCP process never connects directly to Postgres or receives a Supabase service-role key. Preview-reading tools require an explicit `preview_token`.
 
@@ -387,4 +400,4 @@ npm run sdk:check
 npm run sdk:pack
 ```
 
-The archive is written to `dist/supacms-client-1.0.1.tgz`. It is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.
+The archive is written to `dist/supacms-client-1.1.0.tgz`. It is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.

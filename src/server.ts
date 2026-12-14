@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { connect } from './db.js';
-import { createApp } from './app.js';
+import { createApp, parseAllowedOrigins } from './app.js';
+import { attachCollaboration } from './collaboration.js';
 import { startScheduler } from './scheduling.js';
 import { startWebhooks } from './webhooks.js';
 
@@ -29,6 +30,7 @@ const server = serve(
   },
 );
 
+const closeCollaboration = attachCollaboration(server, db, { origins: parseAllowedOrigins() });
 let shuttingDown = false;
 
 async function shutdown() {
@@ -43,6 +45,7 @@ async function shutdown() {
   forceExit.unref();
 
   try {
+    closeCollaboration();
     const closeServer = new Promise<void>((resolve, reject) => {
       server.close(err => (err ? reject(err) : resolve()));
       if ('closeIdleConnections' in server && typeof server.closeIdleConnections === 'function') {

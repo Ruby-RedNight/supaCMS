@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+- **Studio** adds a dashboard, command palette, collection views, a schema editor, bulk actions, release calendar, translations, discussions, media cropping and revision comparisons.
+- **Site editing** supports contextual field controls, Portable Text, reusable sections, constrained block lists and responsive layouts. Multiple editors can work together through the Node server.
+- **Harness review** exposes editable structure and lets reviewers compare proposals and accept or reject individual edits on the page.
+- **Website SDK** adds navigation, linked destinations, forms, carousels, FAQs and calls to action. Published entries get readable paths by default. Existing custom routes take precedence.
+- **Examples** include Ridgeline in Studio and Astro Fieldnotes using the same SDK. The release includes API types, OpenAPI, MCP and agent recipes.
+- **Upgrade** Apply migrations 002 and 003 and refresh the runtime role grants. Back up first. The Node collaboration transport needs WebSocket upgrades and a single process per entry. Edge deployments can continue to use HTTP editing. Older published revisions without a route need a new routed revision before the page picker can offer them.
+
 ## 1.0.1
 
 - Block overdue publication even when the expiration worker runs first. Release review and publication now enforce the same deadline.

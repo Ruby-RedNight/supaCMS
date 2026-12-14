@@ -58,7 +58,7 @@ after(async () => { await db.close(); });
 test('migration is repeatable and all private tables have RLS enabled', async () => {
   await migrate(db);
   const { rows } = await db.query("SELECT relname,relrowsecurity FROM pg_class JOIN pg_namespace n ON n.oid=relnamespace WHERE n.nspname='cms' AND relkind='r'");
-  assert.deepEqual(rows.map(r => r.relname).sort(), ['audit', 'changesets', 'credentials', 'entries', 'idempotency', 'model_versions', 'models', 'preview_sessions', 'preview_targets', 'publication_history', 'release_entries', 'release_schedules', 'releases', 'revisions', 'assets', 'components', 'deliveries', 'events', 'policy', 'release_approvals', 'release_expirations', 'revision_assets', 'revision_references', 'webhooks','revision_routes','redirects','locales','rate_limits','asset_families','asset_family_members','asset_cleanup','delivery_version'].sort());
+  assert.deepEqual(rows.map(r => r.relname).sort(), ['audit', 'changesets', 'credentials', 'discussion_messages', 'discussions', 'entry_presence', 'entries', 'idempotency', 'model_versions', 'models', 'preview_sessions', 'preview_targets', 'publication_history', 'release_entries', 'release_schedules', 'releases', 'revisions', 'assets', 'components', 'deliveries', 'events', 'policy', 'release_approvals', 'release_expirations', 'revision_assets', 'revision_references', 'webhooks','revision_routes','redirects','locales','rate_limits','asset_families','asset_family_members','asset_cleanup','delivery_version'].sort());
   assert.ok(rows.every(r => r.relrowsecurity));
 });
 test('missing authentication and insufficient scopes are rejected', async () => {

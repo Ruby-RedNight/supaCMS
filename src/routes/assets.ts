@@ -50,7 +50,7 @@ export function registerAssets(
       }
       const rows = (
         await tx.query(
-          `SELECT * FROM cms.assets
+          `SELECT a.*, m.family_id FROM cms.assets a LEFT JOIN cms.asset_family_members m ON m.asset_id=a.id
            WHERE id>$1
              AND ($3::text IS NULL OR state=$3)
              AND ($4::text IS NULL OR starts_with(mime_type, $4))
@@ -71,7 +71,11 @@ export function registerAssets(
   );
 
   read('/v1/assets/:id', 'asset:read', 'Read asset metadata', (tx, c) =>
-    one(tx, 'SELECT * FROM cms.assets WHERE id=$1', [id(c.req.param('id'))]),
+    one(
+      tx,
+      'SELECT a.*,m.family_id FROM cms.assets a LEFT JOIN cms.asset_family_members m ON m.asset_id=a.id WHERE a.id=$1',
+      [id(c.req.param('id'))],
+    ),
   );
 
   writeWithExternal(

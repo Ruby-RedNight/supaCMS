@@ -209,6 +209,23 @@ export interface paths {
         patch: operations["patch__v1_entries_id"];
         trace?: never;
     };
+    "/v1/entries/{id}/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a draft’s ordered block keys, concrete edit paths, placement rules, registered fields and revision for an entry.patch proposal */
+        get: operations["get__v1_entries_id_structure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/entries/{id}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -510,7 +527,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate again and commit all draft changes atomically */
+        /** Validate and commit drafts atomically. Optionally decide each edit in review order. */
         post: operations["post__v1_changesets_id_commit"];
         delete?: never;
         options?: never;
@@ -896,6 +913,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/bulk/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Atomically archive up to 50 entries */
+        post: operations["post__v1_bulk_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bulk/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Atomically unarchive up to 50 entries */
+        post: operations["post__v1_bulk_unarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bulk/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Atomically unpublish up to 50 entries */
+        post: operations["post__v1_bulk_unpublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/entries/{id}/archive": {
         parameters: {
             query?: never;
@@ -928,6 +996,75 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/entries/{id}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Renew or leave a short-lived editing session */
+        put: operations["put__v1_entries_id_presence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discussions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List my unresolved discussions on active entries */
+        get: operations["get__v1_discussions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/entries/{id}/discussions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List private threads on an entry */
+        get: operations["get__v1_entries_id_discussions"];
+        put?: never;
+        /** Start a private discussion on a saved revision */
+        post: operations["post__v1_entries_id_discussions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/entries/{id}/discussions/{thread}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reply, assign, resolve or reopen a private discussion */
+        patch: operations["patch__v1_entries_id_discussions_thread"];
         trace?: never;
     };
     "/v1/entries/{id}/history": {
@@ -1470,6 +1607,90 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        EntryStructure: {
+            id: string;
+            model: string;
+            revision: number;
+            model_version: number;
+            current_model_version: number;
+            contract: string;
+            templates: {
+                path: string;
+                /** @constant */
+                keyed: true;
+                minItems: number;
+                maxItems: number | null;
+                region?: string;
+                discriminator?: string;
+                block_types?: string[];
+                parent_kinds?: string[];
+                definitions: {
+                    id: string;
+                    name: string;
+                    required: string[];
+                    fields: {
+                        [key: string]: unknown;
+                    };
+                }[];
+            }[];
+            containers: {
+                path: string;
+                /** @constant */
+                keyed: true;
+                minItems: number;
+                maxItems: number | null;
+                region?: string;
+                discriminator?: string;
+                block_types?: string[];
+                template: number;
+                present: boolean;
+                writable: boolean;
+                /** @enum {unknown} */
+                add_op: "set" | "insert" | null;
+                blocks: {
+                    key: string;
+                    kind: string | null;
+                    path: string;
+                }[];
+            }[];
+            proposal: {
+                /** @constant */
+                action: "entry.patch";
+                entry: string;
+                expected_revision: number;
+            };
+        };
+        Presence: {
+            viewers: {
+                actor: string;
+                field: string | null;
+            }[];
+            threads: {
+                field: string;
+                open: number;
+            }[];
+            version: string;
+        };
+        Discussion: {
+            field: string | null;
+            id: string;
+            entry_id: string;
+            revision: number;
+            version: number;
+            assignee: string | null;
+            resolved_by: string | null;
+            created_at: string;
+            updated_at: string;
+            messages: {
+                actor: string;
+                message: string;
+                created_at: string;
+            }[];
+        };
+        DiscussionPage: {
+            items: components["schemas"]["Discussion"][];
+            next_cursor: string | null;
+        };
         ReleaseReview: {
             id: string;
             state: string;
@@ -1507,6 +1728,14 @@ export interface components {
             }[];
             changes: {
                 [key: string]: unknown;
+            }[];
+            edits?: {
+                entry: string;
+                path: string;
+                /** @enum {unknown} */
+                kind: "add" | "remove" | "replace" | "reorder" | "create";
+                before?: unknown;
+                after?: unknown;
             }[];
             receipt: Record<string, never> | null;
             next: {
@@ -1600,6 +1829,9 @@ export interface components {
             id: string;
             locale: string;
             translation_key: string;
+        };
+        BatchResult: {
+            entries: string[];
         };
         Archived: {
             id: string;
@@ -1829,6 +2061,7 @@ export interface components {
                 revision: number;
                 model_version: number;
             }[];
+            accepted_edits?: boolean[];
         };
         Changeset: {
             id: string;
@@ -1901,6 +2134,8 @@ export interface components {
                 created_at: string;
                 published_at: string | null;
                 entry_count: number;
+                schedule_status: string | null;
+                scheduled_for: string | null;
             }[];
             next_cursor: string | null;
         };
@@ -2000,8 +2235,11 @@ export interface components {
             actor: string;
             created_at: string;
         };
+        AssetDetails: components["schemas"]["Asset"] & {
+            family_id: string | null;
+        };
         AssetPage: {
-            items: components["schemas"]["Asset"][];
+            items: components["schemas"]["AssetDetails"][];
             next_cursor: string | null;
         };
         AssetFamilyPage: {
@@ -2707,6 +2945,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Entry"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__v1_entries_id_structure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryStructure"];
                 };
             };
             /** @description Structured API error */
@@ -3452,7 +3721,10 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    /** @description One boolean per review.edits item in order. Use reject to decline everything. */
+                    accepted_edits?: boolean[];
+                };
             };
         };
         responses: {
@@ -4449,6 +4721,126 @@ export interface operations {
             };
         };
     };
+    post__v1_bulk_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    entries: {
+                        entry: string;
+                        expected_revision: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__v1_bulk_unarchive: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    entries: {
+                        entry: string;
+                        expected_revision: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__v1_bulk_unpublish: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    entries: {
+                        entry: string;
+                        expected_published_revision: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResult"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post__v1_entries_id_archive: {
         parameters: {
             query?: never;
@@ -4514,6 +4906,197 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Archived"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put__v1_entries_id_presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    session: string;
+                    field?: string;
+                    leave?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Presence"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__v1_discussions: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscussionPage"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__v1_entries_id_discussions: {
+        parameters: {
+            query?: {
+                field?: string;
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscussionPage"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__v1_entries_id_discussions: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: string;
+                    field?: string;
+                    revision: number;
+                    assignee?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discussion"];
+                };
+            };
+            /** @description Structured API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch__v1_entries_id_discussions_thread: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                thread: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_version: number;
+                    message?: string;
+                    assignee?: string | null;
+                    resolved?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discussion"];
                 };
             };
             /** @description Structured API error */
@@ -5318,7 +5901,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Asset"];
+                    "application/json": components["schemas"]["AssetDetails"];
                 };
             };
             /** @description Structured API error */

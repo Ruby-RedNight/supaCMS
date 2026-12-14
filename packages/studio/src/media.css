@@ -1,0 +1,47 @@
+.mediaFolders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.mediaFolders button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.mediaFolders button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.mediaDetail {
+  overflow-wrap: anywhere;
+}
+.mediaDetail > img,
+.mediaDetail > svg {
+  margin-top: 18px;
+  display: block;
+  width: 100%;
+  object-fit: contain;
+  max-height: 32dvh;
+  min-height: 80px;
+  background: #f6f9f8;
+  border-radius: 8px;
+}
+.mediaDetail > svg {
+  padding: 22px;
+  color: var(--sub);
+}
+.mediaDetail summary {
+  cursor: pointer;
+}
+.mediaDetail input {
+  width: 100%;
+  margin: 10px 0;
+}
+.mediaDetail small {
+  display: block;
+  font-weight: 450;
+  line-height: 1.5;
+}

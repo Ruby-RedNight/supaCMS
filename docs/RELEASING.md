@@ -16,17 +16,17 @@ npm run release:verify
 ## Candidate contents
 
 - `supacms-source.tar.gz`: API, migrations, runtime-role SQL, SDK source, tests, docs, skills and local examples.
-- `supacms-client-1.0.1.tgz`: installable SDK with framework adapters.
-- `supacms-mcp-1.0.1.tgz`: installable MCP stdio launcher (`npm run mcp:pack`).
+- `supacms-client-1.1.0.tgz`: installable SDK with framework adapters.
+- `supacms-mcp-1.1.0.tgz`: installable MCP stdio launcher (`npm run mcp:pack`).
 - `supacms-agent-kit.tar.gz`: complete portable skill folders and recipes.
 - `openapi.json`, `release-manifest.json`, `SHA256SUMS`.
 
-The source includes maintainer examples, but only the empty-project Quickstart is standalone. Local dogfood scripts require the sibling website and private local Supabase initialization; those are documented in `DOGFOOD.md` and are not a production bootstrap command.
+The source includes maintainer examples. The empty-project Quickstart and the Studio demo both run without Supabase credentials. Local dogfood scripts require the sibling website and private local Supabase initialization; those are documented in `DOGFOOD.md` and are not a production bootstrap command.
 
-## Before distribution
+## Distribution
 
-The MIT `LICENSE` and `LICENSE-NOTICE.md` are already in the root, SDK and MCP packages, and each `package.json` declares `"license": "MIT"`. Set package repository metadata and rebuild. Choose the public repository and support destination. Test the portable image and the hosted acceptance matrix separately. Use a tag and release notes to make this exact candidate identifiable; do not overwrite a released version with different bytes.
+Run `npm ci --prefix packages/studio` and `npm run studio:test` with Playwright Chromium. Install the example dependencies under `examples/fieldnotes` and run `npm run test:astro`. Regenerate the Edge bundle with `npm run edge:build` when the API changes. Check the version in the health response, MCP handshake, OpenAPI and all package manifests.
 
-The existing website download is intentionally untouched during local preparation. Its current archive predates migration 008, SDK packaging and the agent kit. After staging passes, copy the verified release assets into the website's `public/downloads`, update the download links and published CMS documentation, and deploy through the existing Sites project. Do not run `export-site.ts` or the legacy `content:refresh` utility on the live site; their files would shadow live content routes.
+Tag the tested commit, then attach the five manifest artifacts, manifest and checksums to the matching GitHub Release. Distribute only those seven files from the same build. Verify with `shasum -a 256 -c SHA256SUMS`. Keep the existing repository and Sites audience. Registry publication is separate.
 
-CI should execute `npm ci`, client `npm ci`, `npm run release:prepare`, and `npm run release:verify` on a clean Node 22+/Python 3 runner, then retain the archives as build artifacts. Add browser checks and hosted staging checks as separate jobs with deliberately scoped secrets. Register/publish the npm package only after selecting its scope owner; the local npm archive is already a supported installation route.
+Update the website downloads and its OpenAPI reference from that verified build. Update release guides and the Fieldnotes example before deploying the existing Sites project. Do not run `export-site.ts` or `content:refresh` against the live site. Exported files would shadow live content routes.

@@ -13,6 +13,7 @@ import { createRealtimeNotifier, readDeliveryVersion, type RealtimeNotifier } fr
 import { createRouter } from './router.js';
 import { registerAdmin } from './routes/admin.js';
 import { registerAssets } from './routes/assets.js';
+import { registerDiscussions } from './routes/discussions.js';
 import { registerEntries } from './routes/entries.js';
 import { registerModels } from './routes/models.js';
 import { registerPreviews } from './routes/previews.js';
@@ -280,7 +281,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
 
   app.notFound(c => c.json({ error: { code: 'not_found', message: 'Route not found' } }, 404));
 
-  app.get('/health', c => c.json({ status: 'ok', version: '1.0.1' }));
+  app.get('/health', c => c.json({ status: 'ok', version: '1.1.0' }));
 
   // Probe delivery tables under the actual runtime role. Do not expose database errors or
   // credentials to an unauthenticated health checker.
@@ -291,7 +292,10 @@ export function createApp(db: Database, options: AppOptions = {}) {
       await db.query('SELECT 1 FROM cms.publication_history LIMIT 1');
       await db.query('SELECT kind, delivery FROM cms.models LIMIT 1');
       await db.query('SELECT updated_at, published_at FROM cms.entries LIMIT 1');
-      return c.json({ status: 'ready', version: '1.0.1' });
+      await db.query(
+        'SELECT d.id, d.field, m.version, p.expires_at FROM cms.discussions d JOIN cms.discussion_messages m ON m.thread_id=d.id JOIN cms.entry_presence p ON p.entry_id=d.entry_id LIMIT 0',
+      );
+      return c.json({ status: 'ready', version: '1.1.0' });
     } catch {
       return c.json({ status: 'unavailable' }, 503);
     }
@@ -323,6 +327,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   registerOperations(router, metrics);
   registerModels(router);
   registerEntries(router);
+  registerDiscussions(router);
   registerWorkflows(router);
   registerPreviews(router);
   registerAssets(router, storage);
@@ -336,7 +341,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
       openapi: '3.1.0',
       info: {
         title: 'supaCMS',
-        version: '1.0.1',
+        version: '1.1.0',
         description:
           'Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords.',
       },

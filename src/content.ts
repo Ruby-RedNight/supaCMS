@@ -1,3 +1,4 @@
+import { defaultPath } from './pretty-path.js';
 import { runHooks } from './hooks.js';
 import { enforceWritePolicy } from './policies.js';
 import type { Sql } from './db.js';
@@ -71,8 +72,11 @@ export async function save(tx: Sql, entry: Record<string, any>, data: unknown, a
 
   const model = await one(
     tx,
-    'SELECT v.* FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE m.id=$1',
-    [entry.model_id],
+    `SELECT v.*, m.delivery, m.ui, published.path AS published_path
+      FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version
+      LEFT JOIN cms.revision_routes published ON published.entry_id=$2 AND published.revision=$3
+      WHERE m.id=$1`,
+    [entry.model_id, entry.id, entry.published_revision ?? null],
   );
   let links;
   try {
@@ -90,6 +94,18 @@ export async function save(tx: Sql, entry: Record<string, any>, data: unknown, a
     throw error;
   }
 
+  if (model.delivery !== 'private' && !links.some(link => link.route)) {
+    const target =
+      model.published_path ??
+      (await defaultPath(
+        tx,
+        entry.model_id,
+        entry.id,
+        data as Record<string, unknown>,
+        model.ui?.title_field,
+      ));
+    links.push({ route: true, target, path: '', asset: false });
+  }
   const next = entry.draft_revision + 1;
   await tx.query(
     'INSERT INTO cms.revisions (entry_id,revision,model_id,model_version,data,actor) VALUES ($1,$2,$3,$4,$5,$6)',

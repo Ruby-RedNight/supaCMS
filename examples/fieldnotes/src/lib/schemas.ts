@@ -14,6 +14,7 @@ export const storySchema = z.object({
   route:z.string(), author:z.string(), body:richText,
   meta:z.object({readingTime:z.number().int().positive(),edition:z.string()}),
   attachment:z.string().optional(), next:link.optional(),
+  components:z.array(z.looseObject({_key:z.string(),kind:z.string()})).optional(),
   blocks:z.array(z.object({_key:z.string(),title:z.string(),text:z.string()})).optional(),
 });
 export const authorSchema = z.object({name:z.string(),bio:z.string(),route:z.string().optional()});

@@ -31,3 +31,27 @@ cms.content().get<{title:string}>('home').then(entry=>{
   return [id,title];
 });
 void route;void staticLoader;void live;
+
+import { defineBlock, createBlockRegistry } from '../dist/sdk.js';
+const grid = defineBlock({
+  id: 'product-grid',
+  name: 'Product grid',
+  fields: {
+    heading: { type: 'string' },
+    products: { type: 'array', items: { type: 'string', 'x-cms-reference': 'products' } },
+    columns: { type: 'integer', enum: [2, 3, 4] },
+  },
+  required: ['products'],
+  render(row, context: { currency: string }) {
+    const products: string[] = row.products;
+    const columns: 2 | 3 | 4 | undefined = row.columns;
+    const heading: string | undefined = row.heading;
+    return context.currency + (heading ?? '') + (columns ?? 2) + products.join();
+  },
+});
+const gridRegistry = createBlockRegistry([grid]);
+const output: string | undefined = gridRegistry.render(
+  { _key: 'first', kind: 'product-grid', products: ['a'] },
+  { currency: 'USD' },
+);
+void output;

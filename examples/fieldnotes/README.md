@@ -99,3 +99,9 @@ Run `npm run test:astro` from the repository root. It builds the SDK, starts an 
 The sample accepts server-only `FIELDNOTES_CMS_URL` and `FIELDNOTES_ORIGIN` environment variables; defaults remain the local CMS on port 4310 and the site on port 4321. The isolated check supplies temporary loopback addresses. In ordinary demo mode, start your local Supabase services before starting the API.
 
 Public collection dependency tags are returned as `Cache-Tag`; HTML stays `no-store`, including preview and error responses. No route cache is enabled. The SDK documents how other frameworks can use the same delivery layer and cache policy.
+
+## Studio and site blocks in 1.1
+
+On a fresh seed, visit `/journal/the-quiet-craft` to open the FAQ and follow an entry link. The story template renders the components field with the published SDK. The handbook includes shared navigation and proposal review. Seeding preserves existing stories and schemas. Add a components container in a new schema version to enable these blocks on older stories.
+
+Set `PUBLIC_STUDIO_URL` to your editor URL for the preview dock. The form endpoint is disabled unless the server has a restricted `FIELDNOTES_FORM_TOKEN` and the submission model is configured. Never expose this value in a public environment variable. See the [Studio walkthrough](../../docs/STUDIO.md) for a self-contained alternative with example products, shared navigation, an image carousel and a working form.

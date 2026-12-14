@@ -1,6 +1,6 @@
 {
   "name": "@supacms/mcp",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "license": "MIT",
   "description": "Agent-first SupaCMS MCP server over stdio",

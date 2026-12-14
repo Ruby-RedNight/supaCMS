@@ -1,3 +1,4 @@
+import { entryStructure } from '../entry-structure.js';
 import type { Context } from 'hono';
 import type { RouteKit } from '../router.js';
 import { DELIVERY, deliveryCaller } from '../router.js';
@@ -31,7 +32,7 @@ import {
   timePage,
 } from '../utils.js';
 import { fields, id, integer, object } from '../validation.js';
-import { diff, propose } from '../workflows.js';
+import { batch, diff, propose } from '../workflows.js';
 
 const STATUSES = ['draft', 'published', 'draft_changes', 'archived'] as const;
 const limitParam = {
@@ -75,6 +76,103 @@ function expectRevision(entry: Record<string, any>, expected: unknown) {
       current_revision: entry.draft_revision,
     });
   }
+}
+
+type LifecycleAction = 'archive' | 'unarchive' | 'unpublish';
+
+// The router supplies the transaction and checks model and ownership grants for every ID.
+// Lock in a consistent order, then validate dependencies against the entire selection.
+async function transitionEntries(
+  tx: Sql,
+  actor: Principal,
+  action: LifecycleAction,
+  input: unknown,
+) {
+  const selection = batch(input);
+  const publication = action === 'unpublish';
+  const key = publication ? 'expected_published_revision' : 'expected_revision';
+  const expected = new Map(
+    selection.map(item => {
+      fields(item, ['entry', key]);
+      return [item.entry, integer(item[key], key)] as const;
+    }),
+  );
+  const ids = [...expected.keys()];
+  const rows = (
+    await tx.query('SELECT * FROM cms.entries WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE', [
+      ids,
+    ])
+  ).rows;
+  if (rows.length !== ids.length) throw new ApiError(404, 'not_found', 'Entry not found');
+  for (const row of rows) {
+    if (publication) {
+      if (row.published_revision !== expected.get(row.id))
+        throw new ApiError(409, 'publication_conflict', 'Published revision changed', {
+          entry: row.id,
+          current_revision: row.published_revision,
+        });
+    } else {
+      expectRevision(row, expected.get(row.id));
+      if (action === 'archive' && row.published_revision)
+        throw new ApiError(409, 'still_published', 'Unpublish before archiving');
+    }
+  }
+  if (publication && (await approvalRequired(tx)))
+    throw new ApiError(
+      409,
+      'approval_required',
+      'Use an independently approved release to unpublish',
+    );
+  if (action !== 'unarchive') {
+    const dependent = (
+      await tx.query(
+        `SELECT r.entry_id,e.model_id,e.owner_actor FROM cms.revision_references r
+   JOIN cms.entries e ON e.id=r.entry_id
+   WHERE r.target_id=ANY($1::text[]) AND NOT(r.entry_id=ANY($1::text[])) AND e.archived_at IS NULL
+   AND (e.published_revision=r.revision OR ($2::boolean AND e.draft_revision=r.revision)) LIMIT 1`,
+        [ids, !publication],
+      )
+    ).rows[0];
+    if (dependent) {
+      if (!publication)
+        throw new ApiError(409, 'referenced_entry', 'Active content still references this entry');
+      throw new ApiError(
+        409,
+        'referenced_by_published',
+        'Published content still references this entry',
+        canReadEntry(tx, actor, dependent) ? { entry: dependent.entry_id } : undefined,
+      );
+    }
+  }
+  // Activate all restored records before validating links between them.
+  for (const row of rows) {
+    if (publication)
+      await tx.query('UPDATE cms.entries SET published_revision=NULL WHERE id=$1', [row.id]);
+    else
+      await tx.query(
+        `UPDATE cms.entries SET archived_at=${action === 'archive' ? 'now()' : 'NULL'} WHERE id=$1`,
+        [row.id],
+      );
+  }
+  for (const row of rows) {
+    if (action === 'unarchive') {
+      await assertSingletonVacant(tx, row.model_id, row.id);
+      const current = await one(
+        tx,
+        'SELECT r.data,v.schema FROM cms.revisions r JOIN cms.model_versions v ON v.model_id=r.model_id AND v.version=r.model_version WHERE r.entry_id=$1 AND r.revision=$2',
+        [row.id, row.draft_revision],
+      );
+      await validateLinks(tx, current.schema, current.data);
+    }
+    await audit(
+      tx,
+      actor.id,
+      'entry.' + action,
+      row.id,
+      publication ? { revision: row.published_revision } : undefined,
+    );
+  }
+  return { entries: ids };
 }
 
 export function registerEntries({ read, write, paths }: RouteKit) {
@@ -268,6 +366,13 @@ export function registerEntries({ read, write, paths }: RouteKit) {
     (tx, c, actor) => managementEntry(tx, id(c.req.param('id')), undefined, actor),
   );
 
+  read(
+    '/v1/entries/:id/structure',
+    'content:read',
+    'Inspect a draft’s ordered block keys, concrete edit paths, placement rules, registered fields and revision for an entry.patch proposal',
+    (tx, c, actor) => entryStructure(tx, id(c.req.param('id')), actor),
+  );
+
   write(
     'PUT',
     '/v1/entries/:id',
@@ -434,39 +539,11 @@ export function registerEntries({ read, write, paths }: RouteKit) {
     'Remove an entry from delivery without changing its draft',
     { expected_published_revision: number },
     async (tx, b, actor, c) => {
-      const entry = await lockedEntry(tx, c);
-      const expected = integer(b.expected_published_revision, 'expected_published_revision');
-      if (entry.published_revision !== expected) {
-        throw new ApiError(409, 'publication_conflict', 'Published revision changed', {
-          current_revision: entry.published_revision,
-        });
-      }
-      if (await approvalRequired(tx)) {
-        throw new ApiError(
-          409,
-          'approval_required',
-          'Use an independently approved release to unpublish',
-        );
-      }
-      const dependent = (
-        await tx.query(
-          `SELECT r.entry_id, e.model_id, e.owner_actor FROM cms.revision_references r
-           JOIN cms.entries e ON e.id=r.entry_id AND e.published_revision=r.revision
-           WHERE r.target_id=$1 AND r.entry_id<>$1 AND e.archived_at IS NULL LIMIT 1`,
-          [entry.id],
-        )
-      ).rows[0];
-      if (dependent) {
-        throw new ApiError(
-          409,
-          'referenced_by_published',
-          'Published content still references this entry',
-          canReadEntry(tx, actor, dependent) ? { entry: dependent.entry_id } : undefined,
-        );
-      }
-      await tx.query('UPDATE cms.entries SET published_revision=NULL WHERE id=$1', [entry.id]);
-      await audit(tx, actor.id, 'entry.unpublish', entry.id, { revision: expected });
-      return managementEntry(tx, entry.id, undefined, actor);
+      const entry = id(c.req.param('id'));
+      await transitionEntries(tx, actor, 'unpublish', [
+        { entry, expected_published_revision: b.expected_published_revision },
+      ]);
+      return managementEntry(tx, entry, undefined, actor);
     },
   );
 
@@ -638,55 +715,46 @@ export function registerEntries({ read, write, paths }: RouteKit) {
     },
   );
 
-  for (const action of ['archive', 'unarchive'] as const) {
+  for (const action of ['archive', 'unarchive', 'unpublish'] as const) {
+    const publishing = action === 'unpublish';
+    const key = publishing ? 'expected_published_revision' : 'expected_revision';
     write(
       'POST',
-      `/v1/entries/:id/${action}`,
-      'content:write',
-      `${action === 'archive' ? 'Archive' : 'Restore archived'} content without destroying history`,
-      { expected_revision: number },
-      async (tx, b, actor, c) => {
-        const entry = await one(tx, 'SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE', [
-          id(c.req.param('id')),
-        ]);
-        if (entry.draft_revision !== integer(b.expected_revision, 'expected_revision')) {
-          throw new ApiError(409, 'revision_conflict', 'Draft changed');
-        }
-        if (action === 'archive') {
-          if (entry.published_revision) {
-            throw new ApiError(409, 'still_published', 'Unpublish before archiving');
-          }
-          const incoming = (
-            await tx.query(
-              'SELECT r.entry_id FROM cms.revision_references r JOIN cms.entries e ON e.id=r.entry_id AND (e.draft_revision=r.revision OR e.published_revision=r.revision) WHERE r.target_id=$1 AND e.archived_at IS NULL AND e.id<>$1 LIMIT 1',
-              [entry.id],
-            )
-          ).rows[0];
-          if (incoming) {
-            throw new ApiError(
-              409,
-              'referenced_entry',
-              'Active content still references this entry',
-            );
-          }
-        }
-        await tx.query(
-          `UPDATE cms.entries SET archived_at=${action === 'archive' ? 'now()' : 'NULL'} WHERE id=$1`,
-          [entry.id],
-        );
-        if (action === 'unarchive') {
-          await assertSingletonVacant(tx, entry.model_id, entry.id);
-          const current = await one(
-            tx,
-            'SELECT r.data,v.schema FROM cms.revisions r JOIN cms.model_versions v ON v.model_id=r.model_id AND v.version=r.model_version WHERE r.entry_id=$1 AND r.revision=$2',
-            [entry.id, entry.draft_revision],
-          );
-          await validateLinks(tx, current.schema, current.data);
-        }
-        await audit(tx, actor.id, `entry.${action}`, entry.id);
-        return { id: entry.id, archived: action === 'archive' };
+      '/v1/bulk/' + action,
+      publishing ? 'content:publish' : 'content:write',
+      'Atomically ' + action + ' up to 50 entries',
+      {
+        entries: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 50,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['entry', key],
+            properties: { entry: text, [key]: number },
+          },
+        },
       },
+      (tx, b, actor) => transitionEntries(tx, actor, action, b.entries),
     );
+    if (action !== 'unpublish') {
+      write(
+        'POST',
+        '/v1/entries/:id/' + action,
+        'content:write',
+        (action === 'archive' ? 'Archive' : 'Restore archived') +
+          ' content without destroying history',
+        { expected_revision: number },
+        async (tx, b, actor, c) => {
+          const entry = id(c.req.param('id'));
+          await transitionEntries(tx, actor, action, [
+            { entry, expected_revision: b.expected_revision },
+          ]);
+          return { id: entry, archived: action === 'archive' };
+        },
+      );
+    }
   }
 
   read(

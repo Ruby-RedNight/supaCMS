@@ -1,0 +1,62 @@
+.makeShared,
+.linkedControls button,
+.sharedNotice button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.makeShared {
+  margin-top: 12px;
+  color: var(--accent);
+}
+.linkedControls,
+.sharedNotice,
+.sharedForm {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.linkedControls small {
+  width: 100%;
+}
+.sharedForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+.sharedForm p {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.sharedForm > button {
+  justify-self: start;
+  margin-top: 12px;
+}
+.sharedForm label > input {
+  margin-top: 6px;
+}
+.sliceLibrary .libraryOption {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+.sliceLibrary .libraryOption button:first-child {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+}
+.sliceLibrary .libraryOption button:last-child {
+  display: flex;
+  flex: none;
+  margin: 0;
+  font-size: 12px;
+  padding: 6px;
+}
+.standaloneSection {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

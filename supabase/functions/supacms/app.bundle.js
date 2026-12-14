@@ -39,8 +39,8 @@ function resolveEdgeConfig(env) {
 
 // src/errors.ts
 var ApiError = class extends Error {
-  constructor(status, code, message, details) {
-    super(message);
+  constructor(status, code, message2, details) {
+    super(message2);
     this.status = status;
     this.code = code;
     this.details = details;
@@ -49,9 +49,9 @@ var ApiError = class extends Error {
   code;
   details;
 };
-function requireValue(value, message = "Resource not found") {
+function requireValue(value, message2 = "Resource not found") {
   if (value === void 0) {
-    throw new ApiError(404, "not_found", message);
+    throw new ApiError(404, "not_found", message2);
   }
   return value;
 }
@@ -229,6 +229,42 @@ var verifySupabaseToken = async (token) => {
 import { createClient as createClient2 } from "@supabase/supabase-js";
 import { randomUUID as randomUUID2 } from "node:crypto";
 
+// src/pretty-path.ts
+function segment(value) {
+  const slug = value.slice(0, 1024).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’]/gu, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  let result = "";
+  for (const char of slug) {
+    const encoded = encodeURIComponent(char);
+    if (result.length + encoded.length > 200) break;
+    result += encoded;
+  }
+  return result.replace(/-$/, "");
+}
+async function defaultPath(tx, model, entry, data, titleField) {
+  const names = [titleField, "title", "name", "headline", "slug"];
+  let name = "";
+  for (const field of names) {
+    if (!field || !Object.hasOwn(data, field)) continue;
+    const value = data[field];
+    if (typeof value === "string" && (name = segment(value))) break;
+  }
+  const prefix = segment(model);
+  const base = "/" + (["assets", "files", "v1", "demo-preview", "supacms"].includes(prefix) ? "content/" : "") + prefix + "/" + (name || segment(entry));
+  for (let start = 1; ; start += 32) {
+    const paths = Array.from(
+      { length: 32 },
+      (_, i) => start + i === 1 ? base : base + "-" + (start + i)
+    );
+    const taken = await tx.query(
+      "SELECT DISTINCT path FROM cms.revision_routes WHERE path=ANY($1::text[]) AND entry_id<>$2",
+      [paths, entry]
+    );
+    const used = new Set(taken.rows.map((r) => r.path));
+    const free = paths.find((path2) => !used.has(path2));
+    if (free) return free;
+  }
+}
+
 // src/hooks.ts
 import { AsyncLocalStorage } from "node:async_hooks";
 var hookContext = new AsyncLocalStorage();
@@ -396,23 +432,23 @@ function compileSchema(input, contextualBranch = false) {
 }
 function validateData(schema, data) {
   object(data);
-  const validate = compileSchema(schema);
-  if (!validate(data)) {
+  const validate2 = compileSchema(schema);
+  if (!validate2(data)) {
     throw new ApiError(
       422,
       "validation_failed",
       "Content does not match its model",
-      validate.errors
+      validate2.errors
     );
   }
 }
 
 // src/policies.ts
-function topLevelField(path) {
-  if (typeof path !== "string" || !path.startsWith("/")) {
+function topLevelField(path2) {
+  if (typeof path2 !== "string" || !path2.startsWith("/")) {
     return null;
   }
-  return path.slice(1).split("/")[0].replace(/~1/g, "/").replace(/~0/g, "~");
+  return path2.slice(1).split("/")[0].replace(/~1/g, "/").replace(/~0/g, "~");
 }
 function validatePolicy(input) {
   const p = object(input);
@@ -524,11 +560,11 @@ function readableSchema(actor, schema) {
   };
   return filterNode(schema);
 }
-function permitField(actor, path) {
+function permitField(actor, path2) {
   if (!actor?.policy?.read_fields || actor.scopes.includes("admin")) {
     return;
   }
-  const key = topLevelField(path);
+  const key = topLevelField(path2);
   if (key === null || !actor.policy.read_fields.includes(key)) {
     throw new ApiError(403, "field_forbidden", "Cannot query a restricted field");
   }
@@ -964,20 +1000,20 @@ async function resolveSchema(tx, input) {
   return result;
 }
 function matchBranch(variant, candidate) {
-  const validate = compileSchema(
+  const validate2 = compileSchema(
     { type: "object", properties: { v: variant }, required: ["v"] },
     true
   );
-  return Boolean(validate({ v: candidate }));
+  return Boolean(validate2({ v: candidate }));
 }
 function collectLinks(schema, data) {
   const links = [];
-  const walk = (s, value, path) => {
+  const walk = (s, value, path2) => {
     if (!s || typeof s !== "object" || value === void 0) {
       return;
     }
     if (s["x-cms-path"]) {
-      links.push({ path, target: routePath(value), asset: false, route: true });
+      links.push({ path: path2, target: routePath(value), asset: false, route: true });
     }
     if (s["x-cms-richtext"]) {
       validatePortableText(value);
@@ -1000,7 +1036,7 @@ function collectLinks(schema, data) {
           throw new ApiError(422, "invalid_schema", "Link models must be an array of model IDs");
         }
         links.push({
-          path,
+          path: path2,
           target: link.entry,
           asset: false,
           kind: "link",
@@ -1010,26 +1046,26 @@ function collectLinks(schema, data) {
       }
     }
     if (s["x-cms-reference"]) {
-      links.push({ path, target: id(value), model: s["x-cms-reference"], asset: false });
+      links.push({ path: path2, target: id(value), model: s["x-cms-reference"], asset: false });
     }
     if (s["x-cms-asset"]) {
-      links.push({ path, target: id(value), asset: true });
+      links.push({ path: path2, target: id(value), asset: true });
     }
     if (Array.isArray(value)) {
-      value.forEach((v, i) => walk(s.prefixItems?.[i] ?? s.items, v, `${path}/${i}`));
+      value.forEach((v, i) => walk(s.prefixItems?.[i] ?? s.items, v, `${path2}/${i}`));
     } else if (value && typeof value === "object") {
       for (const [k, v] of Object.entries(value)) {
         const escaped = k.replace(/~/g, "~0").replace(/\//g, "~1");
-        walk(s.properties?.[k] ?? s.additionalProperties, v, `${path}/${escaped}`);
+        walk(s.properties?.[k] ?? s.additionalProperties, v, `${path2}/${escaped}`);
       }
     }
     if (s.if !== void 0) {
-      walk(matchBranch(s.if, value) ? s.then : s.else, value, path);
+      walk(matchBranch(s.if, value) ? s.then : s.else, value, path2);
     }
     if (s.dependentSchemas && value && typeof value === "object" && !Array.isArray(value)) {
       for (const [key, variant] of Object.entries(s.dependentSchemas)) {
         if (Object.hasOwn(value, key)) {
-          walk(variant, value, path);
+          walk(variant, value, path2);
         }
       }
     }
@@ -1040,7 +1076,7 @@ function collectLinks(schema, data) {
       );
       value.forEach((v, i) => {
         if (validateContains({ v })) {
-          walk(s.contains, v, `${path}/${i}`);
+          walk(s.contains, v, `${path2}/${i}`);
         }
       });
     }
@@ -1051,7 +1087,7 @@ function collectLinks(schema, data) {
       }
       for (const variant of variants) {
         if (matchBranch(variant, value)) {
-          walk(variant, value, path);
+          walk(variant, value, path2);
         }
       }
     }
@@ -1241,12 +1277,12 @@ async function validatePublicationLinks(tx, selected, recordRedirects = true) {
   )).rows;
   const refsByEntry = /* @__PURE__ */ new Map();
   for (const row of refRows) {
-    let list = refsByEntry.get(row.entry_id);
-    if (!list) {
-      list = [];
-      refsByEntry.set(row.entry_id, list);
+    let list2 = refsByEntry.get(row.entry_id);
+    if (!list2) {
+      list2 = [];
+      refsByEntry.set(row.entry_id, list2);
     }
-    list.push(row);
+    list2.push(row);
   }
   const desired = /* @__PURE__ */ new Set();
   const redirectPaths = [];
@@ -1295,11 +1331,11 @@ async function validatePublicationLinks(tx, selected, recordRedirects = true) {
 
 // src/patch.ts
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-function pointer(path) {
-  if (typeof path !== "string" || !path.startsWith("/") || path.length > 1e3) {
+function pointer(path2) {
+  if (typeof path2 !== "string" || !path2.startsWith("/") || path2.length > 1e3) {
     throw new ApiError(422, "invalid_path", "Use a non-root JSON pointer");
   }
-  const keys = path.slice(1).split("/").map((k) => {
+  const keys = path2.slice(1).split("/").map((k) => {
     if (/~(?:[^01]|$)/.test(k)) {
       throw new ApiError(422, "invalid_path", "Invalid JSON pointer escape");
     }
@@ -1329,9 +1365,9 @@ function keyFor(parent, key) {
   }
   return key;
 }
-function valueAt(data, path) {
+function valueAt(data, path2) {
   let value = data;
-  for (const key of pointer(path)) {
+  for (const key of pointer(path2)) {
     if (!value || typeof value !== "object") {
       return void 0;
     }
@@ -1346,8 +1382,8 @@ function valueAt(data, path) {
   }
   return value;
 }
-function location(data, path) {
-  const keys = pointer(path);
+function location(data, path2) {
+  const keys = pointer(path2);
   let parent = data;
   for (const part of keys.slice(0, -1)) {
     const key = keyFor(parent, part);
@@ -1626,15 +1662,15 @@ function compileFilter(raw, params, actor) {
       if (filter.and && filter.or || filter.path || filter.op) {
         throw new ApiError(422, "invalid_filter", "Choose one filter form");
       }
-      const list = filter.and ?? filter.or;
-      if (!Array.isArray(list) || !list.length || list.length > 20) {
+      const list2 = filter.and ?? filter.or;
+      if (!Array.isArray(list2) || !list2.length || list2.length > 20) {
         throw new ApiError(422, "invalid_filter", "Use 1\u201320 predicates");
       }
-      return `(${list.map((item) => walk(item, depth + 1)).join(filter.and ? " AND " : " OR ")})`;
+      return `(${list2.map((item) => walk(item, depth + 1)).join(filter.and ? " AND " : " OR ")})`;
     }
-    const path = pointer(filter.path);
+    const path2 = pointer(filter.path);
     permitField(actor, filter.path);
-    const column = `r.data #> ${add(path)}::text[]`;
+    const column = `r.data #> ${add(path2)}::text[]`;
     if (filter.op === "exists") {
       if (typeof filter.value !== "boolean") {
         throw new ApiError(422, "invalid_filter", "exists requires a boolean");
@@ -1673,10 +1709,10 @@ function selectedData(data, select, actor) {
     throw new ApiError(422, "invalid_select", "select must be an array of JSON pointers");
   }
   const result = {};
-  for (const path of select) {
-    permitField(actor, path);
-    const parts = pointer(path);
-    const value = valueAt(visible, path);
+  for (const path2 of select) {
+    permitField(actor, path2);
+    const parts = pointer(path2);
+    const value = valueAt(visible, path2);
     if (value === void 0) {
       continue;
     }
@@ -1847,12 +1883,12 @@ async function expandEntries(tx, rows, context, depth, include) {
     const refsByPair = /* @__PURE__ */ new Map();
     for (const ref2 of refRows) {
       const pairKey = `${ref2.entry_id}:${ref2.revision}`;
-      let list = refsByPair.get(pairKey);
-      if (!list) {
-        list = [];
-        refsByPair.set(pairKey, list);
+      let list2 = refsByPair.get(pairKey);
+      if (!list2) {
+        list2 = [];
+        refsByPair.set(pairKey, list2);
       }
-      list.push(ref2);
+      list2.push(ref2);
     }
     const activeRefs = [];
     const missingTargetIds = [];
@@ -2144,9 +2180,9 @@ async function queryContent(tx, input, rawContext = {}) {
     ...await expandEntries(tx, items, context, depth, q.include)
   };
 }
-async function resolveRoute(tx, path, rawContext) {
+async function resolveRoute(tx, path2, rawContext) {
   const context = normalize(rawContext);
-  const normalized = routePath(path);
+  const normalized = routePath(path2);
   const candidates = (await tx.query("SELECT entry_id,revision FROM cms.revision_routes WHERE path=$1", [normalized])).rows;
   if (candidates.length > 0) {
     const uniqueIds = [...new Set(candidates.map((c) => c.entry_id))];
@@ -2219,8 +2255,11 @@ async function save(tx, entry, data, actor) {
   data = await runHooks(entry.id, entry.model_id, actor, data);
   const model = await one(
     tx,
-    "SELECT v.* FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version WHERE m.id=$1",
-    [entry.model_id]
+    `SELECT v.*, m.delivery, m.ui, published.path AS published_path
+      FROM cms.models m JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version
+      LEFT JOIN cms.revision_routes published ON published.entry_id=$2 AND published.revision=$3
+      WHERE m.id=$1`,
+    [entry.model_id, entry.id, entry.published_revision ?? null]
   );
   let links;
   try {
@@ -2234,6 +2273,16 @@ async function save(tx, entry, data, actor) {
       }
     }
     throw error;
+  }
+  if (model.delivery !== "private" && !links.some((link) => link.route)) {
+    const target = model.published_path ?? await defaultPath(
+      tx,
+      entry.model_id,
+      entry.id,
+      data,
+      model.ui?.title_field
+    );
+    links.push({ route: true, target, path: "", asset: false });
   }
   const next = entry.draft_revision + 1;
   await tx.query(
@@ -2410,23 +2459,23 @@ function supabaseStorage(options) {
   }
   return {
     bucket,
-    async remove(path) {
-      const { error } = await files.remove([path]);
+    async remove(path2) {
+      const { error } = await files.remove([path2]);
       if (error) {
         throw new ApiError(502, "storage_error", "Unable to remove abandoned upload");
       }
     },
-    async upload(path) {
+    async upload(path2) {
       await privateBucket();
-      const { data, error } = await files.createSignedUploadUrl(path, { upsert: false });
+      const { data, error } = await files.createSignedUploadUrl(path2, { upsert: false });
       if (error || !data) {
         throw new ApiError(502, "storage_error", "Unable to sign upload");
       }
       return data;
     },
-    async info(path) {
+    async info(path2) {
       await privateBucket();
-      const { data, error } = await files.info(path);
+      const { data, error } = await files.info(path2);
       if (error || !data) {
         throw new ApiError(422, "upload_missing", "Upload the file before finalizing");
       }
@@ -2436,10 +2485,10 @@ function supabaseStorage(options) {
         etag: data.etag ?? data.version
       };
     },
-    async download(path, ttl, transform) {
+    async download(path2, ttl, transform) {
       await privateBucket();
       const { data, error } = await files.createSignedUrl(
-        path,
+        path2,
         ttl,
         transform ? { transform } : void 0
       );
@@ -2468,10 +2517,10 @@ async function createAsset(tx, body, actor, driver) {
     throw new ApiError(422, "invalid_mime", "Use a MIME type without parameters");
   }
   const metadata = object(body.metadata ?? {});
-  const path = `cms/${name}/${randomUUID2()}`;
+  const path2 = `cms/${name}/${randomUUID2()}`;
   await tx.query(
     "INSERT INTO cms.assets(id,bucket,path,mime_type,size,metadata,actor) VALUES($1,$2,$3,$4,$5,$6,$7)",
-    [name, storage.bucket, path, body.mime_type, body.size, JSON.stringify(metadata), actor]
+    [name, storage.bucket, path2, body.mime_type, body.size, JSON.stringify(metadata), actor]
   );
   await audit(tx, actor, "asset.create", name);
   return one(tx, "SELECT * FROM cms.assets WHERE id=$1", [name]);
@@ -2631,7 +2680,69 @@ var releaseSummary = {
   created_at: str,
   published_at: nullableStr
 };
+var containerRules = {
+  path: str,
+  keyed: { const: true },
+  minItems: num,
+  maxItems: nullableNum,
+  region: str,
+  discriminator: str,
+  block_types: array(str)
+};
+var requiredRules = ["path", "keyed", "minItems", "maxItems"];
 var responseSchemas = {
+  EntryStructure: object2({
+    id: str,
+    model: str,
+    revision: num,
+    model_version: num,
+    current_model_version: num,
+    contract: str,
+    templates: array(
+      object2(
+        {
+          ...containerRules,
+          parent_kinds: array(str),
+          definitions: array(
+            object2({ id: str, name: str, required: array(str), fields: anyObject })
+          )
+        },
+        [...requiredRules, "definitions"]
+      )
+    ),
+    containers: array(
+      object2(
+        {
+          ...containerRules,
+          template: num,
+          present: { type: "boolean" },
+          writable: { type: "boolean" },
+          add_op: { enum: ["set", "insert", null] },
+          blocks: array(object2({ key: str, kind: nullableStr, path: str }))
+        },
+        [...requiredRules, "template", "present", "writable", "add_op", "blocks"]
+      )
+    ),
+    proposal: object2({ action: { const: "entry.patch" }, entry: str, expected_revision: num })
+  }),
+  Presence: object2({
+    viewers: array(object2({ actor: str, field: nullableStr })),
+    threads: array(object2({ field: str, open: num })),
+    version: str
+  }),
+  Discussion: object2({
+    field: nullableStr,
+    id: str,
+    entry_id: str,
+    revision: num,
+    version: num,
+    assignee: nullableStr,
+    resolved_by: nullableStr,
+    created_at: str,
+    updated_at: str,
+    messages: array(object2({ actor: str, message: str, created_at: str }))
+  }),
+  DiscussionPage: page(ref("Discussion")),
   ReleaseReview: object2({
     id: str,
     state: str,
@@ -2648,17 +2759,42 @@ var responseSchemas = {
     rules: array(str),
     recovery: anyObject
   }),
-  AgentReview: object2({
-    id: str,
-    state: str,
-    valid: { type: "boolean" },
-    validation_scope: str,
-    errors: array(anyObject),
-    changes: array(anyObject),
-    receipt: { type: ["object", "null"] },
-    next: anyObject,
-    publication: str
-  }),
+  AgentReview: object2(
+    {
+      id: str,
+      state: str,
+      valid: { type: "boolean" },
+      validation_scope: str,
+      errors: array(anyObject),
+      changes: array(anyObject),
+      edits: array(
+        object2(
+          {
+            entry: str,
+            path: str,
+            kind: { enum: ["add", "remove", "replace", "reorder", "create"] },
+            before: {},
+            after: {}
+          },
+          ["entry", "path", "kind"]
+        )
+      ),
+      receipt: { type: ["object", "null"] },
+      next: anyObject,
+      publication: str
+    },
+    [
+      "id",
+      "state",
+      "valid",
+      "validation_scope",
+      "errors",
+      "changes",
+      "receipt",
+      "next",
+      "publication"
+    ]
+  ),
   ModelTypes: object2({ language: { const: "typescript" }, source: str }),
   ModelContract: object2({ model: str, version: num, input_schema: anyObject }),
   ContentVersion: object2({ version: str }),
@@ -2688,6 +2824,7 @@ var responseSchemas = {
   Locale: object2({ code: str, fallback: { type: ["string", "null"] } }),
   Locales: object2({ items: array(ref("Locale")) }),
   Translation: object2({ id: str, locale: str, translation_key: str }),
+  BatchResult: object2({ entries: array(str) }),
   Archived: object2({ id: str, archived: { type: "boolean" } }),
   Query: object2(
     {
@@ -2802,11 +2939,15 @@ var responseSchemas = {
     )
   ),
   Revocation: object2({ id: str, revoked: { const: true } }),
-  ChangesetResult: object2({
-    id: str,
-    state: { const: "committed" },
-    entries: array(object2({ entry: str, revision: num, model_version: num }))
-  }),
+  ChangesetResult: object2(
+    {
+      id: str,
+      state: { const: "committed" },
+      entries: array(object2({ entry: str, revision: num, model_version: num })),
+      accepted_edits: array({ type: "boolean" })
+    },
+    ["id", "state", "entries"]
+  ),
   Changeset: object2(
     {
       ...changesetSummary,
@@ -2840,7 +2981,14 @@ var responseSchemas = {
     ...releaseSummary,
     entries: array(object2({ entry: str, revision: num, expected_published_revision: nullableNum }))
   }),
-  ReleasePage: page(object2({ ...releaseSummary, entry_count: num })),
+  ReleasePage: page(
+    object2({
+      ...releaseSummary,
+      entry_count: num,
+      schedule_status: nullableStr,
+      scheduled_for: nullableStr
+    })
+  ),
   Error: object2({ error: object2({ code: str, message: str, details: {} }, ["code", "message"]) }),
   Schedule: object2({
     release_id: str,
@@ -2911,7 +3059,8 @@ var responseSchemas = {
     actor: str,
     created_at: str
   }),
-  AssetPage: object2({ items: array(ref("Asset")), next_cursor: { type: ["string", "null"] } }),
+  AssetDetails: { allOf: [ref("Asset"), object2({ family_id: nullableStr })] },
+  AssetPage: page(ref("AssetDetails")),
   AssetFamilyPage: page(object2({ id: str, version: num, asset_count: num })),
   WebhookPage: object2({
     items: array(
@@ -2994,8 +3143,16 @@ var mapping = {
   "GET /v1/locales": "Locales",
   "PUT /v1/locales/{id}": "Locale",
   "PUT /v1/entries/{id}/locale": "Translation",
+  "POST /v1/bulk/archive": "BatchResult",
+  "POST /v1/bulk/unarchive": "BatchResult",
+  "POST /v1/bulk/unpublish": "BatchResult",
   "POST /v1/entries/{id}/archive": "Archived",
   "POST /v1/entries/{id}/unarchive": "Archived",
+  "PUT /v1/entries/{id}/presence": "Presence",
+  "GET /v1/discussions": "DiscussionPage",
+  "GET /v1/entries/{id}/discussions": "DiscussionPage",
+  "POST /v1/entries/{id}/discussions": "Discussion",
+  "PATCH /v1/entries/{id}/discussions/{thread}": "Discussion",
   "GET /v1/entries/{id}/history": "EntryPage",
   "GET /v1/archives": "Page",
   "GET /v1/audit": "Page",
@@ -3017,6 +3174,7 @@ var mapping = {
   "GET /v1/content": "EntryPage",
   "POST /v1/entries": "Entry",
   "GET /v1/entries/{id}": "Entry",
+  "GET /v1/entries/{id}/structure": "EntryStructure",
   "PUT /v1/entries/{id}": "Entry",
   "PATCH /v1/entries/{id}": "Entry",
   "GET /v1/entries/{id}/revisions/{revision}": "Entry",
@@ -3060,7 +3218,7 @@ var mapping = {
   "GET /v1/releases/{id}/approval": "Approval",
   "DELETE /v1/releases/{id}/approval": "Approval",
   "POST /v1/assets": "Asset",
-  "GET /v1/assets/{id}": "Asset",
+  "GET /v1/assets/{id}": "AssetDetails",
   "POST /v1/assets/{id}/finalize": "Asset",
   "POST /v1/assets/{id}/upload-url": "UploadURL",
   "GET /v1/assets/{id}/url": "AssetURL",
@@ -3077,11 +3235,11 @@ var mapping = {
   "DELETE /v1/releases/{id}/expiration": "Expiration"
 };
 function attachResponses(paths) {
-  for (const [path, methods] of Object.entries(paths)) {
+  for (const [path2, methods] of Object.entries(paths)) {
     for (const [method, operation] of Object.entries(methods)) {
-      const name = mapping[`${method.toUpperCase()} ${path}`];
+      const name = mapping[`${method.toUpperCase()} ${path2}`];
       if (!name) {
-        throw new Error(`Missing response contract for ${method} ${path}`);
+        throw new Error(`Missing response contract for ${method} ${path2}`);
       }
       operation.responses["200"].content["application/json"].schema = ref(name);
     }
@@ -3157,13 +3315,25 @@ var mcpOperations = {
   "get /v1/entries": { name: "list_entries", group: "editing", editorial: E },
   "post /v1/entries": { name: "create_entry", group: "editing" },
   "get /v1/entries/{id}": { name: "get_entry", group: "editing", editorial: E },
+  "get /v1/entries/{id}/structure": { name: "get_entry_structure", group: "editing", editorial: E },
   "put /v1/entries/{id}": { name: "replace_entry", group: "editing" },
   "patch /v1/entries/{id}": { name: "patch_entry", group: "editing" },
   "get /v1/entries/{id}/revisions/{revision}": { name: "get_entry_revision", group: "editing" },
   "get /v1/entries/{id}/diff": { name: "diff_entry", group: "editing" },
   "post /v1/entries/{id}/restore": { name: "restore_entry", group: "editing" },
+  "post /v1/bulk/archive": { name: "archive_entries", group: "editing" },
+  "post /v1/bulk/unarchive": { name: "unarchive_entries", group: "editing" },
+  "post /v1/bulk/unpublish": { name: "unpublish_entries", group: "publication" },
   "post /v1/entries/{id}/archive": { name: "archive_entry", group: "editing" },
   "post /v1/entries/{id}/unarchive": { name: "unarchive_entry", group: "editing" },
+  "put /v1/entries/{id}/presence": { name: "update_entry_presence", group: "editing" },
+  "get /v1/discussions": { name: "list_my_discussions", group: "editing" },
+  "get /v1/entries/{id}/discussions": { name: "list_entry_discussions", group: "editing" },
+  "post /v1/entries/{id}/discussions": { name: "start_entry_discussion", group: "editing" },
+  "patch /v1/entries/{id}/discussions/{thread}": {
+    name: "update_entry_discussion",
+    group: "editing"
+  },
   "get /v1/entries/{id}/history": { name: "list_entry_history", group: "editing" },
   "get /v1/entries/{id}/references": { name: "get_entry_references", group: "editing" },
   "get /v1/archives": { name: "list_archives", group: "editing" },
@@ -3268,16 +3438,211 @@ for (const [key, { name }] of Object.entries(mcpOperations)) {
   if (seen.has(name)) throw Error(`Duplicate MCP tool name ${name} for ${key}`);
   seen.add(name);
 }
-function mcpOperation(method, path) {
-  const operation = mcpOperations[`${method.toLowerCase()} ${path}`];
-  if (!operation) throw Error(`No semantic MCP tool for ${method.toUpperCase()} ${path}`);
+function mcpOperation(method, path2) {
+  const operation = mcpOperations[`${method.toLowerCase()} ${path2}`];
+  if (!operation) throw Error(`No semantic MCP tool for ${method.toUpperCase()} ${path2}`);
   return operation;
+}
+
+// packages/client/src/containers.ts
+function containerLimits(minItems, maxItems) {
+  if (!Number.isSafeInteger(minItems) || minItems < 0 || maxItems !== void 0 && (!Number.isSafeInteger(maxItems) || maxItems < 1 || maxItems < minItems))
+    throw new Error("Invalid block count limits.");
+  return { minItems, ...maxItems !== void 0 && { maxItems } };
+}
+
+// packages/client/src/registry.ts
+var reserved = /* @__PURE__ */ new Set(["_key", "kind", "__proto__", "constructor", "prototype"]);
+function object3(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function validate(def) {
+  if (typeof def.id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(def.id) || typeof def.name !== "string" || !def.name.trim() || !object3(def.fields) || def.render !== void 0 && typeof def.render !== "function")
+    throw new Error("A block needs a valid ID, a name, fields and an optional local renderer.");
+  for (const [key, field] of Object.entries(def.fields)) {
+    if (!key || reserved.has(key) || !object3(field))
+      throw new Error("Invalid field in " + def.id + ": " + key);
+  }
+  const required = def.required ?? [];
+  if (!Array.isArray(required) || new Set(required).size !== required.length || required.some((k) => typeof k !== "string" || !Object.hasOwn(def.fields, k)))
+    throw new Error("Required fields must be distinct declared fields in " + def.id);
+}
+function container(definitions, options) {
+  const { allow = [...definitions.keys()], title, region, minItems = 0, maxItems } = options;
+  if (!allow.length || new Set(allow).size !== allow.length)
+    throw new Error("Choose distinct registered block types.");
+  const selected = allow.map((id2) => {
+    const block = definitions.get(id2);
+    if (!block) throw new Error("Unregistered block: " + id2);
+    return block;
+  });
+  const shared = /* @__PURE__ */ new Map();
+  const differs = /* @__PURE__ */ new Set();
+  for (const block of selected)
+    for (const [key, field] of Object.entries(block.fields)) {
+      if (!shared.has(key)) shared.set(key, field);
+      else if (JSON.stringify(shared.get(key)) !== JSON.stringify(field)) differs.add(key);
+    }
+  const blocks = selected.map(({ id: id2, name, fields: fields2, required = [] }) => ({
+    id: id2,
+    name,
+    fields: Object.keys(fields2),
+    required: [...required]
+  }));
+  const oneOf = selected.map(({ id: id2, fields: fields2, required = [] }) => ({
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      _key: { type: "string" },
+      kind: { const: id2 },
+      ...Object.fromEntries(
+        Object.entries(fields2).map(([key, field]) => [key, differs.has(key) ? field : true])
+      )
+    },
+    required: ["_key", "kind", ...required]
+  }));
+  return structuredClone({
+    type: "array",
+    "x-cms-keyed": true,
+    "x-cms-ui": { widget: "block-container", ...region && { region } },
+    ...title && { title },
+    ...containerLimits(minItems, maxItems),
+    items: {
+      type: "object",
+      additionalProperties: false,
+      "x-cms-ui": { widget: "registered-block", blocks },
+      properties: {
+        _key: { type: "string" },
+        kind: { type: "string", enum: [...allow] },
+        ...Object.fromEntries(
+          [...shared].map(([key, field]) => [key, differs.has(key) ? {} : field])
+        )
+      },
+      required: ["_key", "kind"],
+      oneOf
+    }
+  });
+}
+function createBlockRegistry(blocks) {
+  const definitions = /* @__PURE__ */ new Map();
+  for (const block of blocks) {
+    validate(block);
+    if (definitions.has(block.id)) throw new Error("Duplicate block: " + block.id);
+    definitions.set(block.id, block);
+  }
+  return {
+    get: (kind) => definitions.get(kind),
+    container: (options = {}) => container(definitions, options),
+    render(row, context) {
+      const render = definitions.get(row.kind)?.render;
+      return render?.(row, context);
+    }
+  };
+}
+function registeredBlockFields(item, kind) {
+  if (!object3(item)) return;
+  const ui = item["x-cms-ui"];
+  if (!object3(ui) || ui.widget !== "registered-block" || !Array.isArray(ui.blocks) || !object3(item.properties) || !Array.isArray(item.oneOf))
+    return;
+  const block = ui.blocks.find((b) => b?.id === kind);
+  const branch = item.oneOf.find((b) => b?.properties?.kind?.const === kind);
+  if (!object3(block) || typeof block.name !== "string" || !Array.isArray(block.fields) || !Array.isArray(block.required) || !object3(branch?.properties))
+    return;
+  const fields2 = {};
+  for (const key of block.fields) {
+    if (typeof key !== "string" || reserved.has(key) || !Object.hasOwn(branch.properties, key))
+      return;
+    const field = branch.properties[key] === true ? item.properties[key] : branch.properties[key];
+    if (!object3(field)) return;
+    fields2[key] = field;
+  }
+  const required = block.required.filter(
+    (key) => typeof key === "string" && Object.hasOwn(fields2, key)
+  );
+  return { id: kind, name: block.name, fields: fields2, required };
+}
+
+// packages/client/src/visual-review.ts
+var record = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var segment2 = (s) => s.replaceAll("~", "~0").replaceAll("/", "~1");
+function keyed(rows) {
+  return rows.every((r) => record(r) && typeof r._key === "string" && !!r._key) && new Set(rows.map((r) => r._key)).size === rows.length;
+}
+function weave(order, other) {
+  const common = new Set(order);
+  const extras = /* @__PURE__ */ new Map();
+  let anchor = "";
+  for (const key of other) {
+    if (common.has(key)) anchor = key;
+    else {
+      if (!extras.has(anchor)) extras.set(anchor, []);
+      extras.get(anchor).push(key);
+    }
+  }
+  return ["", ...order].flatMap((k) => [...k ? [k] : [], ...extras.get(k) ?? []]);
+}
+function planReview(operations, decisions) {
+  const edits = [];
+  const selected = [];
+  for (const op of operations) {
+    let choose2 = function(kind, path2, before, after) {
+      const index = edits.push({ entry: op.entry, kind, path: path2, before, after }) - 1;
+      return decisions?.[index] ?? true;
+    }, visit2 = function(a, b, path2) {
+      if (a === b) return a;
+      if (record(a) && record(b) && a.kind === b.kind && a._type === b._type) {
+        const keys = [.../* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+        return Object.fromEntries(
+          keys.map((k) => [
+            k,
+            visit2(
+              Object.hasOwn(a, k) ? a[k] : void 0,
+              Object.hasOwn(b, k) ? b[k] : void 0,
+              path2 + "/" + segment2(k)
+            )
+          ]).filter(([, v]) => v !== void 0)
+        );
+      }
+      if (a === void 0 && Array.isArray(b) && b.length && keyed(b)) {
+        const rows = visit2([], b, path2);
+        return rows.length ? rows : void 0;
+      }
+      if (b === void 0 && Array.isArray(a) && a.length && keyed(a)) {
+        const rows = visit2(a, [], path2);
+        return rows.length ? rows : void 0;
+      }
+      if (Array.isArray(a) && Array.isArray(b)) {
+        if (keyed(a) && keyed(b)) {
+          const left = new Map(a.map((r) => [r._key, r]));
+          const right = new Map(b.map((r) => [r._key, r]));
+          const oldKeys = [...left.keys()], newKeys = [...right.keys()];
+          const prev = oldKeys.filter((k) => right.has(k)), next = newKeys.filter((k) => left.has(k));
+          const moved = prev.some((k, i) => k !== next[i]) && choose2("reorder", path2, prev, next);
+          const values = new Map(
+            [.../* @__PURE__ */ new Set([...oldKeys, ...newKeys])].map((k) => [
+              k,
+              visit2(left.get(k), right.get(k), path2 + "/@" + segment2(k))
+            ])
+          );
+          return (moved ? weave(newKeys, oldKeys) : weave(oldKeys, newKeys)).map((k) => values.get(k)).filter((v) => v !== void 0);
+        }
+        if (JSON.stringify(a) === JSON.stringify(b)) return a;
+      }
+      return choose2(a === void 0 ? "add" : b === void 0 ? "remove" : "replace", path2, a, b) ? b : a;
+    };
+    var choose = choose2, visit = visit2;
+    const start = edits.length;
+    const data = op.before == null ? choose2("create", "", void 0, op.data) ? op.data : void 0 : visit2(op.before, op.data, "");
+    if (data && edits.length > start && (!decisions || decisions.slice(start, edits.length).some(Boolean)))
+      selected.push({ ...op, data });
+  }
+  return { edits, selected };
 }
 
 // packages/client/src/sdk.ts
 var CMSApiError = class extends Error {
-  constructor(status, code, message, details) {
-    super(message);
+  constructor(status, code, message2, details) {
+    super(message2);
     this.status = status;
     this.code = code;
     this.details = details;
@@ -3288,7 +3653,7 @@ var CMSApiError = class extends Error {
   details;
 };
 var SupaCMS = class {
-  constructor(baseUrl, token, transport = fetch) {
+  constructor(baseUrl, token, transport = globalThis.fetch.bind(globalThis)) {
     this.token = token;
     this.transport = transport;
     this.baseUrl = new URL(baseUrl);
@@ -3297,8 +3662,8 @@ var SupaCMS = class {
   token;
   transport;
   baseUrl;
-  request(method, path, options) {
-    return this.raw(method, path, options);
+  request(method, path2, options) {
+    return this.raw(method, path2, options);
   }
   /** Published delivery. Anonymous by default: it never inherits this client's management
    * credential. Pass a Supabase user JWT explicitly to read authenticated-delivery models. */
@@ -3342,13 +3707,13 @@ var SupaCMS = class {
   }
   async raw(method, template, options = {}) {
     if (!template.startsWith("/v1/") || template.includes("..") || template.includes("?") || template.includes("#") || template.includes("\\")) throw new Error("Expected a /v1/ API path");
-    const path = template.replace(/\{([^}]+)\}/g, (_m, key) => {
+    const path2 = template.replace(/\{([^}]+)\}/g, (_m, key) => {
       const value = options.path?.[key];
       if (!value || value === "." || value === ".." || /[\\/]/.test(value)) throw new Error(`Invalid or missing path parameter ${key}`);
       return encodeURIComponent(value);
     });
     const url = new URL(this.baseUrl.href);
-    url.pathname = this.baseUrl.pathname.replace(/\/$/, "") + path;
+    url.pathname = this.baseUrl.pathname.replace(/\/$/, "") + path2;
     for (const [key, value] of Object.entries(options.query ?? {})) if (value !== void 0 && value !== null) url.searchParams.set(key, String(value));
     const token = options.token === void 0 ? this.token : options.token;
     const response = await this.transport(url, { method: method.toUpperCase(), redirect: "error", cache: "no-store", signal: options.signal ?? AbortSignal.timeout(3e4), headers: {
@@ -3403,8 +3768,8 @@ var ContentClient = class {
     if (!page2.items[0]) throw new CMSApiError(404, "not_found", "Singleton entry not found");
     return page2.items[0];
   }
-  resolve(path, options = {}) {
-    return this.cms.raw("post", `${this.prefix}/resolve`, { body: { path }, token: this.token, signal: options.signal });
+  resolve(path2, options = {}) {
+    return this.cms.raw("post", `${this.prefix}/resolve`, { body: { path: path2 }, token: this.token, signal: options.signal });
   }
   asset(id2, transform, options = {}) {
     return this.cms.raw("get", `${this.prefix}/assets/{id}/url`, { path: { id: id2 }, query: transform, token: this.token, signal: options.signal });
@@ -3470,31 +3835,31 @@ function failure(error) {
 }
 function createMcpServer(spec, client, _legacyModels = [], options = {}) {
   const server = new Server(
-    { name: "supacms", version: "1.0.1" },
+    { name: "supacms", version: "1.1.0" },
     { capabilities: { tools: { listChanged: true } } }
   );
   const ajv = new Ajv20202({ strict: false });
   addFormats2(ajv);
   const lazyValidator = (schema, compiler = ajv) => {
     let compiled;
-    const validate = (value) => {
+    const validate2 = (value) => {
       compiled ??= compiler.compile(schema);
       const valid = compiled(value);
-      validate.errors = compiled.errors;
+      validate2.errors = compiled.errors;
       return valid;
     };
-    return validate;
+    return validate2;
   };
   const catalog = /* @__PURE__ */ new Map();
   let activeGroup;
   const listed = (tool) => options.profile !== "editorial" || tool.editorial || tool.group === activeGroup;
   const callable = (tool) => options.stateless || listed(tool);
-  for (const [path, methods] of Object.entries(spec.paths)) {
+  for (const [path2, methods] of Object.entries(spec.paths)) {
     for (const [method, op] of Object.entries(methods)) {
       if (!["get", "post", "put", "patch", "delete"].includes(method)) {
         continue;
       }
-      const { name, group, editorial } = mcpOperation(method, path);
+      const { name, group, editorial } = mcpOperation(method, path2);
       const properties = {};
       const required = [];
       for (const where of ["path", "query"]) {
@@ -3516,8 +3881,8 @@ function createMcpServer(spec, client, _legacyModels = [], options = {}) {
         properties.body = op.requestBody.content["application/json"].schema;
         required.push("body");
       }
-      const keyed = op.parameters.some((p) => p.name === "Idempotency-Key");
-      if (keyed) {
+      const keyed2 = op.parameters.some((p) => p.name === "Idempotency-Key");
+      if (keyed2) {
         properties.idempotency_key = idempotencyKeySchema;
       }
       const preview = op.security?.some((s) => s.previewToken);
@@ -3544,10 +3909,10 @@ function createMcpServer(spec, client, _legacyModels = [], options = {}) {
       }
       catalog.set(name, {
         definition,
-        path,
+        path: path2,
         method,
         preview,
-        keyed,
+        keyed: keyed2,
         editorial: editorial === true,
         group,
         // Delivery forwards the caller's credential: it can unlock authenticated/private
@@ -3952,7 +4317,7 @@ async function readDeliveryVersion(db) {
   if (!row) throw new Error("Missing delivery version");
   return hash(row.version);
 }
-async function broadcastDeliveryVersion(options, version, log = (message) => console.error(message)) {
+async function broadcastDeliveryVersion(options, version, log = (message2) => console.error(message2)) {
   try {
     const response = await (options.fetch ?? fetch)(
       `${options.url.replace(/\/+$/, "")}/realtime/v1/api/broadcast`,
@@ -4010,7 +4375,14 @@ async function releaseEntryIds(tx, release) {
   ]);
   return result.rows.map((r) => r.entry_id);
 }
-async function authorizeResource(tx, actor, path, param, b) {
+async function authorizeResource(tx, actor, path2, param, b) {
+  if ((path2 === "/v1/discussions" || path2 === "/v1/entries/:id/presence" || path2.startsWith("/v1/entries/:id/discussions")) && !actor.scopes.includes("admin") && (!actor.scopes.includes("content:read") || actor.policy?.read_fields)) {
+    throw new ApiError(
+      403,
+      "discussion_forbidden",
+      "Discussions require full read access to the entry."
+    );
+  }
   const restricted = Boolean(actor.policy?.own_only && !actor.scopes.includes("admin"));
   if (!actor.models && !restricted) {
     return;
@@ -4018,17 +4390,17 @@ async function authorizeResource(tx, actor, path, param, b) {
   const models = [];
   const entryIds = [];
   const releaseIds = [];
-  if (actor.models && path.startsWith("/v1/components")) {
+  if (actor.models && path2.startsWith("/v1/components")) {
     throw new ApiError(
       403,
       "model_forbidden",
       "Component registry requires a project-wide schema grant"
     );
   }
-  if (path.startsWith("/v1/models") && (param || typeof b.id === "string")) {
+  if (path2.startsWith("/v1/models") && (param || typeof b.id === "string")) {
     models.push(param || b.id);
   }
-  if (path.startsWith("/v1/entries")) {
+  if (path2.startsWith("/v1/entries")) {
     if (param) {
       entryIds.push(param);
     }
@@ -4036,7 +4408,7 @@ async function authorizeResource(tx, actor, path, param, b) {
       models.push(b.model);
     }
   }
-  if (path.startsWith("/v1/changesets")) {
+  if (path2.startsWith("/v1/changesets")) {
     let operations = b.operations;
     if (param) {
       const changeset = (await tx.query("SELECT actor, operations FROM cms.changesets WHERE id=$1", [param])).rows[0];
@@ -4063,21 +4435,21 @@ async function authorizeResource(tx, actor, path, param, b) {
       }
     }
   }
-  if (path === "/v1/migrations/propose" && Array.isArray(b.entries)) {
+  if (path2 === "/v1/migrations/propose" && Array.isArray(b.entries)) {
     for (const item of b.entries) {
       if (item && typeof item === "object" && typeof item.entry === "string") {
         entryIds.push(item.entry);
       }
     }
   }
-  if (path === "/v1/environment/export" && Array.isArray(b.entries)) {
+  if (path2 === "/v1/environment/export" && Array.isArray(b.entries)) {
     for (const entry of b.entries) {
       if (typeof entry === "string") {
         entryIds.push(entry);
       }
     }
   }
-  if (path === "/v1/environment/import" && b.bundle && typeof b.bundle === "object") {
+  if (path2 === "/v1/environment/import" && b.bundle && typeof b.bundle === "object") {
     if (Array.isArray(b.bundle.models)) {
       for (const model of b.bundle.models) {
         if (model && typeof model === "object" && typeof model.id === "string") {
@@ -4098,17 +4470,17 @@ async function authorizeResource(tx, actor, path, param, b) {
       }
     }
   }
-  if (path.startsWith("/v1/releases/") && param) {
+  if (path2.startsWith("/v1/releases/") && param) {
     releaseIds.push(param);
   }
-  if (path === "/v1/releases" && Array.isArray(b.entries)) {
+  if ((path2 === "/v1/releases" || path2.startsWith("/v1/bulk/")) && Array.isArray(b.entries)) {
     for (const item of b.entries) {
       if (item && typeof item === "object" && typeof item.entry === "string") {
         entryIds.push(item.entry);
       }
     }
   }
-  if (path.startsWith("/v1/preview-sessions")) {
+  if (path2.startsWith("/v1/preview-sessions")) {
     if (typeof b.entry === "string") {
       entryIds.push(b.entry);
     }
@@ -4186,6 +4558,7 @@ var CANONICAL_PATH_ORDER = [
   "/v1/models/{id}/contract",
   "/v1/entries",
   "/v1/entries/{id}",
+  "/v1/entries/{id}/structure",
   "/v1/entries/{id}/revisions/{revision}",
   "/v1/entries/{id}/diff",
   "/v1/entries/{id}/restore",
@@ -4226,8 +4599,15 @@ var CANONICAL_PATH_ORDER = [
   "/v1/locales",
   "/v1/locales/{id}",
   "/v1/entries/{id}/locale",
+  "/v1/bulk/archive",
+  "/v1/bulk/unarchive",
+  "/v1/bulk/unpublish",
   "/v1/entries/{id}/archive",
   "/v1/entries/{id}/unarchive",
+  "/v1/entries/{id}/presence",
+  "/v1/discussions",
+  "/v1/entries/{id}/discussions",
+  "/v1/entries/{id}/discussions/{thread}",
   "/v1/entries/{id}/history",
   "/v1/archives",
   "/v1/audit",
@@ -4314,22 +4694,22 @@ async function saveIdempotency(tx, actor, key, fingerprint, response) {
 function createRouter(app, db, options = {}) {
   const paths = {};
   const runRead = (fn) => db.readTransaction ? db.readTransaction(fn) : db.transaction(fn);
-  async function authorizeActor(tx, authHeader, verifiedSubject, scope, path, paramId, body) {
+  async function authorizeActor(tx, authHeader, verifiedSubject, scope, path2, paramId, body) {
     const actor = await authenticate(tx, authHeader, options.verifyIdentity, verifiedSubject);
     permit(actor, scope);
-    await authorizeResource(tx, actor, path, paramId, body);
+    await authorizeResource(tx, actor, path2, paramId, body);
     return actor;
   }
-  function document(method, path, summary, scope, properties, required, idempotent = false) {
+  function document(method, path2, summary, scope, properties, required, idempotent = false) {
     if (scope === DELIVERY) {
-      document(method, path, summary, void 0, properties, required, idempotent);
-      const operation = paths[path.replace(/:([a-z_]+)/g, "{$1}")][method.toLowerCase()];
+      document(method, path2, summary, void 0, properties, required, idempotent);
+      const operation = paths[path2.replace(/:([a-z_]+)/g, "{$1}")][method.toLowerCase()];
       operation.security = [{}, { managementToken: [] }, { supabaseAuth: [] }];
       operation["x-delivery"] = true;
       return;
     }
-    const openPath = path.replace(/:([a-z_]+)/g, "{$1}");
-    const parameters = [...path.matchAll(/:([a-z_]+)/g)].map((m) => ({
+    const openPath = path2.replace(/:([a-z_]+)/g, "{$1}");
+    const parameters = [...path2.matchAll(/:([a-z_]+)/g)].map((m) => ({
       name: m[1],
       in: "path",
       required: true,
@@ -4344,7 +4724,7 @@ function createRouter(app, db, options = {}) {
       });
     }
     (paths[openPath] ??= {})[method.toLowerCase()] = {
-      operationId: `${method.toLowerCase()}_${path.replace(/[^a-z0-9]+/gi, "_")}`,
+      operationId: `${method.toLowerCase()}_${path2.replace(/[^a-z0-9]+/gi, "_")}`,
       summary,
       ...scope ? { security: [{ managementToken: [] }], "x-required-scope": scope } : { security: [] },
       parameters,
@@ -4375,9 +4755,9 @@ function createRouter(app, db, options = {}) {
       }
     };
   }
-  function write(method, path, scope, summary, properties, fn, required, idempotent = true) {
-    document(method, path, summary, scope, properties, required, idempotent);
-    app.on(method, path, async (c) => {
+  function write(method, path2, scope, summary, properties, fn, required, idempotent = true) {
+    document(method, path2, summary, scope, properties, required, idempotent);
+    app.on(method, path2, async (c) => {
       const body = await parseJsonBody(c, properties, required);
       const authHeader = c.req.header("Authorization");
       const verifiedSubject = await resolveJwtSubject(authHeader, options.verifyIdentity);
@@ -4389,7 +4769,7 @@ function createRouter(app, db, options = {}) {
           authHeader,
           verifiedSubject,
           scope,
-          path,
+          path2,
           c.req.param("id"),
           body
         );
@@ -4406,9 +4786,9 @@ function createRouter(app, db, options = {}) {
       return c.json(result);
     });
   }
-  function writeWithExternal(method, path, scope, summary, properties, handlers, required, idempotent = true) {
-    document(method, path, summary, scope, properties, required, idempotent);
-    app.on(method, path, async (c) => {
+  function writeWithExternal(method, path2, scope, summary, properties, handlers, required, idempotent = true) {
+    document(method, path2, summary, scope, properties, required, idempotent);
+    app.on(method, path2, async (c) => {
       const body = await parseJsonBody(c, properties, required);
       const authHeader = c.req.header("Authorization");
       const verifiedSubject = await resolveJwtSubject(authHeader, options.verifyIdentity);
@@ -4420,7 +4800,7 @@ function createRouter(app, db, options = {}) {
           authHeader,
           verifiedSubject,
           scope,
-          path,
+          path2,
           c.req.param("id"),
           body
         );
@@ -4450,7 +4830,7 @@ function createRouter(app, db, options = {}) {
           authHeader,
           verifiedSubject,
           scope,
-          path,
+          path2,
           c.req.param("id"),
           body
         );
@@ -4472,7 +4852,7 @@ function createRouter(app, db, options = {}) {
     const verifiedSubject = scope && authHeader !== void 0 ? await resolveJwtSubject(authHeader, options.verifyIdentity) : null;
     return { authHeader, verifiedSubject };
   }
-  async function authorizeRead(tx, c, scope, path, body, auth) {
+  async function authorizeRead(tx, c, scope, path2, body, auth) {
     if (scope === DELIVERY) {
       const caller = await resolveDeliveryCaller(tx, auth.authHeader, auth.verifiedSubject);
       deliveryCallers.set(c, caller);
@@ -4486,29 +4866,29 @@ function createRouter(app, db, options = {}) {
       auth.authHeader,
       auth.verifiedSubject,
       scope,
-      path,
+      path2,
       c.req.param("id"),
       body
     );
   }
-  function read(path, scope, summary, fn) {
-    document("GET", path, summary, scope);
-    app.get(path, async (c) => {
+  function read(path2, scope, summary, fn) {
+    document("GET", path2, summary, scope);
+    app.get(path2, async (c) => {
       const auth = await preAuthorize(c, scope);
       const result = await runRead(async (tx) => {
-        const actor = await authorizeRead(tx, c, scope, path, {}, auth);
+        const actor = await authorizeRead(tx, c, scope, path2, {}, auth);
         const value = await fn(tx, c, actor);
         return actor ? redactResult(value, actor) : value;
       });
       return c.json(result);
     });
   }
-  function readWithExternal(path, scope, summary, prepare, external) {
-    document("GET", path, summary, scope);
-    app.get(path, async (c) => {
+  function readWithExternal(path2, scope, summary, prepare, external) {
+    document("GET", path2, summary, scope);
+    app.get(path2, async (c) => {
       const auth = await preAuthorize(c, scope);
       const stage = await runRead(async (tx) => {
-        const actor = await authorizeRead(tx, c, scope, path, {}, auth);
+        const actor = await authorizeRead(tx, c, scope, path2, {}, auth);
         const prepared = await prepare(tx, c, actor);
         return { actor, prepared };
       });
@@ -4516,18 +4896,18 @@ function createRouter(app, db, options = {}) {
       return c.json(stage.actor ? redactResult(value, stage.actor) : value);
     });
   }
-  function query(path, scope, summary, properties, fn, queryOptions = {}) {
+  function query(path2, scope, summary, properties, fn, queryOptions = {}) {
     const required = queryOptions.required ?? [];
     const markReadOnly = queryOptions.markReadOnly ?? true;
-    document("POST", path, summary, scope, properties, required, false);
+    document("POST", path2, summary, scope, properties, required, false);
     if (markReadOnly) {
-      paths[path.replace(/:([a-z_]+)/g, "{$1}")].post["x-read-only"] = true;
+      paths[path2.replace(/:([a-z_]+)/g, "{$1}")].post["x-read-only"] = true;
     }
-    app.post(path, async (c) => {
+    app.post(path2, async (c) => {
       const body = await parseJsonBody(c, properties, required);
       const auth = await preAuthorize(c, scope);
       const result = await runRead(async (tx) => {
-        const actor = await authorizeRead(tx, c, scope, path, body, auth);
+        const actor = await authorizeRead(tx, c, scope, path2, body, auth);
         const value = await fn(tx, body, c, actor);
         return actor ? redactResult(value, actor) : value;
       });
@@ -4563,9 +4943,10 @@ function createRouter(app, db, options = {}) {
 }
 
 // src/routes/admin.ts
-import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual5 } from "node:util";
 
 // src/routes/models.ts
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 var deliveryEnum = { enum: DELIVERY_LEVELS };
 var nullableText = { type: ["string", "null"], maxLength: 2e3 };
 function modelMetadata(b) {
@@ -4595,13 +4976,63 @@ async function currentModel(tx, name, actor) {
   const row = await one(tx, `${CURRENT_MODELS_SQL} WHERE m.id=$1`, [name]);
   return toModel(row, row, actor);
 }
+function variantTypes(item) {
+  const kinds = item.properties?.kind?.enum;
+  if (item["x-cms-ui"]?.widget !== "registered-block" || !Array.isArray(kinds)) return;
+  const blocks = [];
+  for (const kind of kinds) {
+    const block = registeredBlockFields(item, kind);
+    if (!block) return;
+    blocks.push(block);
+  }
+  try {
+    if (!isDeepStrictEqual3(item, createBlockRegistry(blocks).container().items)) return;
+  } catch {
+    return;
+  }
+  return {
+    oneOf: blocks.map(({ id: id2, fields: fields2, required }) => {
+      const properties = { _key: { type: "string" }, kind: { const: id2 } };
+      for (const [key, field] of Object.entries(fields2)) {
+        properties[key] = { ...field };
+        if (!required.includes(key)) delete properties[key].default;
+      }
+      return {
+        type: "object",
+        additionalProperties: false,
+        properties,
+        required: ["_key", "kind", ...required]
+      };
+    })
+  };
+}
+function typeSchema(schema) {
+  let remaining = 2e3;
+  function visit(node) {
+    if (--remaining < 0 || !node || typeof node !== "object") return node;
+    const next = { ...node };
+    if (node.properties) {
+      next.properties = Object.fromEntries(
+        Object.entries(node.properties).map(([key, value]) => [key, visit(value)])
+      );
+    }
+    if (node.items)
+      next.items = visit(node["x-cms-keyed"] && variantTypes(node.items) || node.items);
+    for (const key of ["oneOf", "allOf", "anyOf", "prefixItems"]) {
+      if (Array.isArray(node[key])) next[key] = node[key].map(visit);
+    }
+    return next;
+  }
+  const projected = visit(schema);
+  return remaining < 0 ? schema : projected;
+}
 async function modelTypes(models) {
   const spec = {
     openapi: "3.1.0",
     info: { title: "supaCMS content", version: "1" },
     paths: {},
     components: {
-      schemas: Object.fromEntries(models.map((m) => [m.model_id, m.schema]))
+      schemas: Object.fromEntries(models.map((m) => [m.model_id, typeSchema(m.schema)]))
     }
   };
   const { default: openapiTS, astToString } = await import("openapi-typescript");
@@ -4985,7 +5416,7 @@ async function deliverOne(db, key, allowedHosts, send = sendWebhook) {
 }
 
 // src/workflows.ts
-import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
 function batch(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > 50) {
     throw new ApiError(422, "invalid_batch", "A batch must contain 1\u201350 operations");
@@ -5191,15 +5622,33 @@ async function validateChanges(tx, changeset) {
   }
   return { id: changeset.id, valid: errors.length === 0, errors };
 }
-async function commitChanges(tx, name, actor) {
+async function commitChanges(tx, name, actor, accepted) {
   const changeset = await one(tx, "SELECT * FROM cms.changesets WHERE id=$1 FOR UPDATE", [name]);
   if (changeset.state === "committed") {
+    if (accepted !== void 0 && !isDeepStrictEqual4(accepted, changeset.result.accepted_edits))
+      throw new ApiError(
+        409,
+        "changeset_closed",
+        "This proposal was already committed with different decisions"
+      );
     return changeset.result;
   }
   if (changeset.state === "rejected") {
     throw new ApiError(409, "changeset_rejected", "This proposal was rejected; propose a new one");
   }
-  const operations = changeset.operations;
+  let operations = changeset.operations;
+  if (accepted !== void 0) {
+    if (!Array.isArray(accepted) || accepted.some((v) => typeof v !== "boolean") || !accepted.some(Boolean))
+      throw new ApiError(
+        422,
+        "invalid_decisions",
+        "Choose at least one edit or reject the proposal"
+      );
+    const { edits, selected } = planReview(operations, accepted);
+    if (accepted.length !== edits.length)
+      throw new ApiError(422, "invalid_decisions", "Decide every edit in review order");
+    operations = selected;
+  }
   await tx.query("SELECT id FROM cms.entries WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE", [
     operations.map((o) => o.entry)
   ]);
@@ -5207,7 +5656,7 @@ async function commitChanges(tx, name, actor) {
     "SELECT id FROM cms.models WHERE id=ANY($1::text[]) AND kind='singleton' ORDER BY id FOR UPDATE",
     [operations.filter((o) => o.action === "entry.create").map((o) => o.model)]
   );
-  const report = await validateChanges(tx, changeset);
+  const report = await validateChanges(tx, { ...changeset, operations });
   if (!report.valid) {
     const principal = (await tx.query("SELECT scopes,policy FROM cms.credentials WHERE id=$1", [actor])).rows[0];
     const errors = principal?.policy?.read_fields && !principal.scopes.includes("admin") ? report.errors.map((e) => ({ index: e.index, entry: e.entry, code: e.code })) : report.errors;
@@ -5246,7 +5695,12 @@ async function commitChanges(tx, name, actor) {
     });
     await audit(tx, actor, op.action, op.entry, { changeset: name, revision: created.revision });
   }
-  const result = { id: name, state: "committed", entries };
+  const result = {
+    id: name,
+    state: "committed",
+    entries,
+    ...accepted && { accepted_edits: accepted }
+  };
   await tx.query("UPDATE cms.changesets SET state='committed',result=$2 WHERE id=$1", [
     name,
     JSON.stringify(result)
@@ -5254,14 +5708,14 @@ async function commitChanges(tx, name, actor) {
   await audit(tx, actor, "changeset.commit", name, result);
   return result;
 }
-function diff(before, after, path = "") {
-  if (isDeepStrictEqual3(before, after)) {
+function diff(before, after, path2 = "") {
+  if (isDeepStrictEqual4(before, after)) {
     return [];
   }
   const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   if (isObject(before) && isObject(after)) {
     return [.../* @__PURE__ */ new Set([...Object.keys(before), ...Object.keys(after)])].sort().flatMap((key) => {
-      const next = `${path}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
+      const next = `${path2}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
       if (!Object.hasOwn(before, key)) {
         return [{ op: "add", path: next, after: after[key] }];
       }
@@ -5271,7 +5725,7 @@ function diff(before, after, path = "") {
       return diff(before[key], after[key], next);
     });
   }
-  return [{ op: "replace", path, before, after }];
+  return [{ op: "replace", path: path2, before, after }];
 }
 async function createRelease(tx, name, input, actor, meta2 = {}) {
   const entries = batch(input);
@@ -5741,8 +6195,8 @@ function registerAdmin({ read, write, query, paths }) {
       return paginate(rows, limit, "event_id");
     }
   );
-  for (const path of ["/v1/events", "/v1/webhooks/{id}/deliveries"]) {
-    paths[path].get.parameters.push(
+  for (const path2 of ["/v1/events", "/v1/webhooks/{id}/deliveries"]) {
+    paths[path2].get.parameters.push(
       { name: "after", in: "query", schema: { type: "integer", minimum: 0 } },
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } }
     );
@@ -5879,7 +6333,7 @@ function registerAdmin({ read, write, query, paths }) {
       for (const model of parsedModels) {
         const existing = existingModels.get(model.id);
         if (existing) {
-          if (!isDeepStrictEqual4(existing.schema, model.schema) || existing.kind !== model.kind) {
+          if (!isDeepStrictEqual5(existing.schema, model.schema) || existing.kind !== model.kind) {
             throw new ApiError(
               409,
               "schema_conflict",
@@ -6141,7 +6595,7 @@ function registerAssets({ db, read, readWithExternal, write, writeWithExternal, 
         throw new ApiError(422, "invalid_search", "Use at most 200 search characters");
       }
       const rows = (await tx.query(
-        `SELECT * FROM cms.assets
+        `SELECT a.*, m.family_id FROM cms.assets a LEFT JOIN cms.asset_family_members m ON m.asset_id=a.id
            WHERE id>$1
              AND ($3::text IS NULL OR state=$3)
              AND ($4::text IS NULL OR starts_with(mime_type, $4))
@@ -6163,7 +6617,11 @@ function registerAssets({ db, read, readWithExternal, write, writeWithExternal, 
     "/v1/assets/:id",
     "asset:read",
     "Read asset metadata",
-    (tx, c) => one(tx, "SELECT * FROM cms.assets WHERE id=$1", [id(c.req.param("id"))])
+    (tx, c) => one(
+      tx,
+      "SELECT a.*,m.family_id FROM cms.assets a LEFT JOIN cms.asset_family_members m ON m.asset_id=a.id WHERE a.id=$1",
+      [id(c.req.param("id"))]
+    )
   );
   writeWithExternal(
     "POST",
@@ -6176,7 +6634,7 @@ function registerAssets({ db, read, readWithExternal, write, writeWithExternal, 
         const prepared = await prepareAssetUpload(tx, id(c.req.param("id")), storage);
         return { done: false, data: prepared };
       },
-      external: async ({ path, driver }) => driver.upload(path)
+      external: async ({ path: path2, driver }) => driver.upload(path2)
     },
     [],
     false
@@ -6272,12 +6730,12 @@ function registerAssets({ db, read, readWithExternal, write, writeWithExternal, 
     signDownload
   );
   paths["/v1/preview/assets/{id}/url"].get.security = [{ previewToken: [] }];
-  for (const path of [
+  for (const path2 of [
     "/v1/assets/{id}/url",
     "/v1/content/assets/{id}/url",
     "/v1/preview/assets/{id}/url"
   ]) {
-    paths[path].get.parameters.push(
+    paths[path2].get.parameters.push(
       { name: "width", in: "query", schema: { type: "integer", minimum: 1, maximum: 2500 } },
       { name: "height", in: "query", schema: { type: "integer", minimum: 1, maximum: 2500 } },
       { name: "resize", in: "query", schema: { enum: ["cover", "contain", "fill"] } }
@@ -6471,6 +6929,392 @@ function registerAssets({ db, read, readWithExternal, write, writeWithExternal, 
   );
 }
 
+// src/routes/discussions.ts
+var path = "/v1/entries/:id/discussions";
+var writeScope = "content:write|content:approve";
+var message = { type: "string", minLength: 1, maxLength: 2e3 };
+var assignee = { type: ["string", "null"] };
+var fieldSchema = { type: "string", minLength: 1, maxLength: 256 };
+var threadSql = `SELECT d.*,
+  (SELECT jsonb_agg(jsonb_build_object('actor',m.actor,'message',m.message,'created_at',m.created_at) ORDER BY m.version)
+   FROM cms.discussion_messages m WHERE m.thread_id=d.id) AS messages
+  FROM cms.discussions d`;
+function bodyText(value) {
+  const valueText = optionalText(value, "message")?.trim();
+  if (!valueText || valueText.includes("\0"))
+    throw new ApiError(
+      422,
+      "invalid_message",
+      "Enter a non-empty message of up to 2000 characters"
+    );
+  return valueText;
+}
+async function fieldAnchor(tx, entry, field, revision2) {
+  const row = await one(
+    tx,
+    `SELECT coalesce(m.schema->'properties' ? $3::text,false) AS valid
+ FROM cms.entries e JOIN cms.revisions r ON r.entry_id=e.id AND r.revision=coalesce($2,e.draft_revision)
+ JOIN cms.model_versions m ON m.model_id=r.model_id AND m.version=r.model_version
+ WHERE e.id=$1`,
+    [entry, revision2 ?? null, typeof field === "string" ? field : null]
+  );
+  if (field === void 0) return null;
+  if (typeof field !== "string" || !field || field.length > 256 || !row.valid)
+    throw new ApiError(422, "invalid_field", "Choose a field on this revision.");
+  return field;
+}
+async function assignedTo(tx, entry, value) {
+  if (value == null) return null;
+  const target = id(value);
+  const eligible = await tx.query(
+    `SELECT c.id FROM cms.credentials c CROSS JOIN cms.entries e
+   WHERE c.id=$1 AND e.id=$2 AND NOT c.revoked AND (c.expires_at IS NULL OR c.expires_at>now())
+   AND (c.models IS NULL OR e.model_id=ANY(c.models))
+   AND ('admin'=ANY(c.scopes) OR ('content:read'=ANY(c.scopes) AND
+   c.scopes && ARRAY['content:write','content:approve'] AND NOT (c.policy ? 'read_fields')
+   AND (c.policy->>'own_only' IS DISTINCT FROM 'true' OR e.owner_actor=c.id)))`,
+    [target, entry]
+  );
+  if (!eligible.rows.length)
+    throw new ApiError(
+      422,
+      "invalid_assignee",
+      "Choose an active editor or reviewer with access to this entry."
+    );
+  return target;
+}
+async function list(tx, c, actor, entry) {
+  if (entry) await one(tx, "SELECT id FROM cms.entries WHERE id=$1", [entry]);
+  const cursor = decodeTimeCursor(c.req.query("after"));
+  const limit = integer(Number(c.req.query("limit") ?? 10), "limit", 1, 25);
+  const rows = (await tx.query(
+    `SELECT page.*,page.updated_at::text AS cursor_at FROM (
+ ${threadSql}
+ JOIN cms.entries e ON e.id=d.entry_id
+ WHERE ($1::text IS NOT NULL AND d.entry_id=$1
+        OR $1::text IS NULL AND d.assignee=$2 AND d.resolved_by IS NULL AND e.archived_at IS NULL)
+ AND ($3::text[] IS NULL OR e.model_id=ANY($3))
+ AND ($4::text IS NULL OR e.owner_actor=$4)
+ AND ($8::text IS NULL OR d.field=$8)
+ AND ($5::timestamptz IS NULL OR d.updated_at<$5 OR d.updated_at=$5 AND d.id>$6)
+ ORDER BY d.updated_at DESC,d.id LIMIT $7
+ ) AS page ORDER BY page.updated_at DESC,page.id`,
+    [
+      entry ?? null,
+      actor.id,
+      actor.models ?? null,
+      actor.policy?.own_only && !actor.scopes.includes("admin") ? actor.id : null,
+      cursor?.at ?? null,
+      cursor?.id ?? "",
+      limit + 1,
+      entry ? c.req.query("field") ?? null : null
+    ]
+  )).rows;
+  return timePage(rows, limit, "cursor_at");
+}
+async function addMessage(tx, thread, version, actor, value) {
+  await tx.query(
+    "INSERT INTO cms.discussion_messages(thread_id,version,actor,message) VALUES ($1,$2,$3,$4)",
+    [thread, version, actor, bodyText(value)]
+  );
+}
+function registerDiscussions({ read, write, paths }) {
+  write(
+    "PUT",
+    "/v1/entries/:id/presence",
+    "content:read",
+    "Renew or leave a short-lived editing session",
+    { session: { type: "string" }, field: fieldSchema, leave: { type: "boolean" } },
+    async (tx, b, a, c) => {
+      const entry = id(c.req.param("id")), session = id(b.session);
+      if (b.leave !== void 0 && typeof b.leave !== "boolean")
+        throw new ApiError(422, "invalid_presence", "Use true or false for leave.");
+      const field = await fieldAnchor(tx, entry, b.field);
+      await tx.query("DELETE FROM cms.entry_presence WHERE expires_at <= now()");
+      if (b.leave) {
+        await tx.query(
+          "DELETE FROM cms.entry_presence WHERE entry_id=$1 AND actor=$2 AND session_id=$3",
+          [entry, a.id, session]
+        );
+      } else {
+        await tx.query(
+          `INSERT INTO cms.entry_presence(entry_id,actor,session_id,field,expires_at)
+        VALUES($1,$2,$3,$4,now()+interval '15 seconds')
+        ON CONFLICT(entry_id,actor,session_id) DO UPDATE SET field=excluded.field, expires_at=excluded.expires_at`,
+          [entry, a.id, session, field]
+        );
+      }
+      const viewers = (await tx.query(
+        `SELECT actor,field FROM cms.entry_presence WHERE entry_id=$1 AND expires_at>now()
+      AND NOT (actor=$2 AND session_id=$3) ORDER BY actor,session_id LIMIT 40`,
+        [entry, a.id, session]
+      )).rows;
+      const threads = (await tx.query(
+        `SELECT field,count(*) FILTER (WHERE resolved_by IS NULL)::int AS open, sum(version)::text AS version
+      FROM cms.discussions WHERE entry_id=$1 GROUP BY field ORDER BY field`,
+        [entry]
+      )).rows;
+      return {
+        viewers,
+        threads: threads.filter((t) => t.field && t.open).map(({ field: field2, open }) => ({ field: field2, open })),
+        version: threads.map((t) => t.version).join(",")
+      };
+    },
+    ["session"],
+    false
+  );
+  read(
+    path,
+    "content:read",
+    "List private threads on an entry",
+    (tx, c, a) => list(tx, c, a, id(c.req.param("id")))
+  );
+  read(
+    "/v1/discussions",
+    "content:read",
+    "List my unresolved discussions on active entries",
+    (tx, c, a) => list(tx, c, a)
+  );
+  paths["/v1/entries/{id}/discussions"].get.parameters.push({
+    name: "field",
+    in: "query",
+    schema: fieldSchema
+  });
+  for (const route of ["/v1/entries/{id}/discussions", "/v1/discussions"]) {
+    paths[route].get.parameters.push(
+      { name: "after", in: "query", schema: { type: "string" } },
+      {
+        name: "limit",
+        in: "query",
+        schema: { type: "integer", minimum: 1, maximum: 25, default: 10 }
+      }
+    );
+  }
+  write(
+    "POST",
+    path,
+    writeScope,
+    "Start a private discussion on a saved revision",
+    { message, field: fieldSchema, revision: { type: "integer", minimum: 1 }, assignee },
+    async (tx, b, a, c) => {
+      const entry = id(c.req.param("id"));
+      const revision2 = integer(b.revision, "revision");
+      const field = await fieldAnchor(tx, entry, b.field, revision2);
+      const thread = generateId("thread");
+      await tx.query(
+        "INSERT INTO cms.discussions(id,entry_id,revision,assignee,field) VALUES($1,$2,$3,$4,$5)",
+        [thread, entry, revision2, await assignedTo(tx, entry, b.assignee), field]
+      );
+      await addMessage(tx, thread, 1, a.id, b.message);
+      await audit(tx, a.id, "discussion.create", entry, {
+        thread,
+        revision: revision2,
+        assignee: b.assignee ?? null
+      });
+      return one(tx, threadSql + " WHERE d.id=$1", [thread]);
+    },
+    ["message", "revision"]
+  );
+  write(
+    "PATCH",
+    path + "/:thread",
+    writeScope,
+    "Reply, assign, resolve or reopen a private discussion",
+    {
+      expected_version: { type: "integer", minimum: 1 },
+      message,
+      assignee,
+      resolved: { type: "boolean" }
+    },
+    async (tx, b, a, c) => {
+      const entry = id(c.req.param("id")), thread = id(c.req.param("thread"));
+      const prior = await one(
+        tx,
+        "SELECT * FROM cms.discussions WHERE id=$1 AND entry_id=$2 FOR UPDATE",
+        [thread, entry]
+      );
+      if (prior.version !== integer(b.expected_version, "expected_version"))
+        throw new ApiError(
+          409,
+          "version_conflict",
+          "The thread changed. Refresh to see the latest discussion."
+        );
+      if (b.resolved !== void 0 && typeof b.resolved !== "boolean")
+        throw new ApiError(422, "invalid_resolution", "Use true or false for resolved");
+      const resolved = b.resolved ?? Boolean(prior.resolved_by);
+      const nextAssignee = b.assignee === void 0 ? prior.assignee : await assignedTo(tx, entry, b.assignee);
+      if (b.message === void 0 && nextAssignee === prior.assignee && resolved === Boolean(prior.resolved_by))
+        throw new ApiError(
+          422,
+          "no_change",
+          "Provide a reply or change the assignment or resolution."
+        );
+      if (b.message !== void 0) {
+        if (resolved)
+          throw new ApiError(409, "thread_resolved", "Reopen the thread before replying.");
+        const count = await one(
+          tx,
+          "SELECT count(*)::integer AS total FROM cms.discussion_messages WHERE thread_id=$1",
+          [thread]
+        );
+        if (count.total >= 100)
+          throw new ApiError(
+            409,
+            "thread_full",
+            "This thread has 100 messages. Start a new thread."
+          );
+        await addMessage(tx, thread, prior.version + 1, a.id, b.message);
+      }
+      await tx.query(
+        "UPDATE cms.discussions SET version=version+1,updated_at=now(),assignee=$2,resolved_by=$3 WHERE id=$1",
+        [thread, nextAssignee, resolved ? prior.resolved_by ?? a.id : null]
+      );
+      await audit(tx, a.id, "discussion.update", entry, {
+        thread,
+        version: prior.version + 1,
+        assignee: nextAssignee,
+        resolved,
+        reply: b.message !== void 0
+      });
+      return one(tx, threadSql + " WHERE d.id=$1", [thread]);
+    },
+    ["expected_version"]
+  );
+}
+
+// src/entry-structure.ts
+var escape = (key) => key.replaceAll("~", "~0").replaceAll("/", "~1");
+var record2 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+function containerRules2(schema) {
+  const properties = schema.items?.properties ?? {};
+  const discriminator = ["kind", "_type", "type"].find((key) => {
+    const field = properties[key];
+    return field?.type === "string" && field.const === void 0 && Array.isArray(field.enum) && field.enum.length && field.enum.every((v) => typeof v === "string");
+  });
+  return {
+    keyed: true,
+    minItems: schema.minItems ?? 0,
+    maxItems: schema.maxItems ?? null,
+    ...typeof schema["x-cms-ui"]?.region === "string" && { region: schema["x-cms-ui"].region },
+    ...discriminator && {
+      discriminator,
+      block_types: properties[discriminator].enum
+    }
+  };
+}
+function describeContainers(schema, data, canWrite = () => false) {
+  const templates = [];
+  const containers = [];
+  function visit(node, path2, instances, parentKinds) {
+    if (!node || typeof node !== "object") return;
+    if (node["x-cms-keyed"]) {
+      const rules = containerRules2(node);
+      const definitions = (rules.block_types ?? []).flatMap((kind) => {
+        const definition = registeredBlockFields(node.items, kind);
+        return definition ? [definition] : [];
+      });
+      const template = templates.length;
+      templates.push({
+        path: path2,
+        ...rules,
+        definitions,
+        ...parentKinds && { parent_kinds: parentKinds }
+      });
+      const children = [];
+      for (const { path: concrete, value } of instances) {
+        const present = value !== void 0;
+        const blocks = [];
+        for (const row of Array.isArray(value) ? value : []) {
+          if (!record2(row) || typeof row._key !== "string") continue;
+          const rowPath = concrete + "/@" + escape(row._key);
+          const kind = rules.discriminator ? row[rules.discriminator] : void 0;
+          blocks.push({
+            key: row._key,
+            kind: typeof kind === "string" ? kind : null,
+            path: rowPath
+          });
+          children.push({ path: rowPath, value: row });
+        }
+        const writable = canWrite(concrete);
+        const full = Array.isArray(value) && value.length >= (rules.maxItems ?? Infinity);
+        const add_op = !writable || full ? null : !present ? "set" : Array.isArray(value) ? "insert" : null;
+        containers.push({ template, path: concrete, ...rules, present, writable, add_op, blocks });
+      }
+      const itemPath = path2 + "/@{key}";
+      if (definitions.length) {
+        const variants = /* @__PURE__ */ new Map();
+        for (const def of definitions)
+          for (const [key, field] of Object.entries(def.fields)) {
+            const previous = variants.get(field);
+            if (previous) previous.kinds.push(def.id);
+            else variants.set(field, { key, kinds: [def.id] });
+          }
+        for (const [field, { key, kinds }] of variants) {
+          const matching = children.filter(
+            (child) => record2(child.value) && typeof child.value.kind === "string" && kinds.includes(child.value.kind)
+          );
+          visit({ properties: { [key]: field } }, itemPath, matching, kinds);
+        }
+      } else {
+        visit(node.items, itemPath, children);
+      }
+      return;
+    }
+    for (const [key, property] of Object.entries(node.properties ?? {})) {
+      const suffix = "/" + escape(key);
+      const grouped = node["x-cms-ui"]?.widget === "content-block" && key === "children";
+      const children = [];
+      for (const instance of instances) {
+        const value = instance.value;
+        if (!record2(value) || grouped && value.kind !== "group") continue;
+        children.push({
+          path: instance.path + suffix,
+          value: Object.hasOwn(value, key) ? value[key] : void 0
+        });
+      }
+      visit(property, path2 + suffix, children, grouped ? ["group"] : parentKinds);
+    }
+    if (node.items) {
+      const children = [];
+      for (const instance of instances) {
+        if (Array.isArray(instance.value))
+          instance.value.forEach(
+            (value, index) => children.push({ path: instance.path + "/" + index, value })
+          );
+      }
+      visit(node.items, path2 + "/{index}", children, parentKinds);
+    }
+  }
+  visit(schema, "", data ? [{ path: "", value: data }] : []);
+  return { templates, containers };
+}
+async function entryStructure(tx, id2, actor) {
+  const row = await one(
+    tx,
+    `SELECT e.model_id,e.archived_at,r.revision,r.model_version,r.data,v.version,v.schema
+     FROM cms.entries e JOIN cms.revisions r ON r.entry_id=e.id AND r.revision=e.draft_revision
+     JOIN cms.models m ON m.id=e.model_id
+     JOIN cms.model_versions v ON v.model_id=m.id AND v.version=m.current_version
+     WHERE e.id=$1`,
+    [id2]
+  );
+  const admin = actor?.scopes.includes("admin");
+  const grants = actor?.policy?.write_fields;
+  const canWrite = (path2) => Boolean(
+    !row.archived_at && (admin || actor?.scopes.includes("content:write") && (!grants || grants.includes(topLevelField(path2) ?? "")))
+  );
+  return {
+    id: id2,
+    model: row.model_id,
+    revision: row.revision,
+    model_version: row.model_version,
+    current_model_version: row.version,
+    contract: "/v1/models/" + row.model_id + "/contract",
+    ...describeContainers(readableSchema(actor, row.schema), readable(actor, row.data), canWrite),
+    proposal: { action: "entry.patch", entry: id2, expected_revision: row.revision }
+  };
+}
+
 // src/routes/entries.ts
 var STATUSES = ["draft", "published", "draft_changes", "archived"];
 var limitParam = {
@@ -6507,6 +7351,88 @@ function expectRevision(entry, expected) {
       current_revision: entry.draft_revision
     });
   }
+}
+async function transitionEntries(tx, actor, action, input) {
+  const selection = batch(input);
+  const publication = action === "unpublish";
+  const key = publication ? "expected_published_revision" : "expected_revision";
+  const expected = new Map(
+    selection.map((item) => {
+      fields(item, ["entry", key]);
+      return [item.entry, integer(item[key], key)];
+    })
+  );
+  const ids = [...expected.keys()];
+  const rows = (await tx.query("SELECT * FROM cms.entries WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE", [
+    ids
+  ])).rows;
+  if (rows.length !== ids.length) throw new ApiError(404, "not_found", "Entry not found");
+  for (const row of rows) {
+    if (publication) {
+      if (row.published_revision !== expected.get(row.id))
+        throw new ApiError(409, "publication_conflict", "Published revision changed", {
+          entry: row.id,
+          current_revision: row.published_revision
+        });
+    } else {
+      expectRevision(row, expected.get(row.id));
+      if (action === "archive" && row.published_revision)
+        throw new ApiError(409, "still_published", "Unpublish before archiving");
+    }
+  }
+  if (publication && await approvalRequired(tx))
+    throw new ApiError(
+      409,
+      "approval_required",
+      "Use an independently approved release to unpublish"
+    );
+  if (action !== "unarchive") {
+    const dependent = (await tx.query(
+      `SELECT r.entry_id,e.model_id,e.owner_actor FROM cms.revision_references r
+   JOIN cms.entries e ON e.id=r.entry_id
+   WHERE r.target_id=ANY($1::text[]) AND NOT(r.entry_id=ANY($1::text[])) AND e.archived_at IS NULL
+   AND (e.published_revision=r.revision OR ($2::boolean AND e.draft_revision=r.revision)) LIMIT 1`,
+      [ids, !publication]
+    )).rows[0];
+    if (dependent) {
+      if (!publication)
+        throw new ApiError(409, "referenced_entry", "Active content still references this entry");
+      throw new ApiError(
+        409,
+        "referenced_by_published",
+        "Published content still references this entry",
+        canReadEntry(tx, actor, dependent) ? { entry: dependent.entry_id } : void 0
+      );
+    }
+  }
+  for (const row of rows) {
+    if (publication)
+      await tx.query("UPDATE cms.entries SET published_revision=NULL WHERE id=$1", [row.id]);
+    else
+      await tx.query(
+        `UPDATE cms.entries SET archived_at=${action === "archive" ? "now()" : "NULL"} WHERE id=$1`,
+        [row.id]
+      );
+  }
+  for (const row of rows) {
+    if (action === "unarchive") {
+      await assertSingletonVacant(tx, row.model_id, row.id);
+      const current = await one(
+        tx,
+        "SELECT r.data,v.schema FROM cms.revisions r JOIN cms.model_versions v ON v.model_id=r.model_id AND v.version=r.model_version WHERE r.entry_id=$1 AND r.revision=$2",
+        [row.id, row.draft_revision]
+      );
+      await validateLinks(tx, current.schema, current.data);
+    }
+    await audit(
+      tx,
+      actor.id,
+      "entry." + action,
+      row.id,
+      publication ? { revision: row.published_revision } : void 0
+    );
+  }
+  return { entries: ids };
 }
 function registerEntries({ read, write, paths }) {
   read(
@@ -6681,6 +7607,12 @@ function registerEntries({ read, write, paths }) {
     "Read the latest draft with its publication pointer",
     (tx, c, actor) => managementEntry(tx, id(c.req.param("id")), void 0, actor)
   );
+  read(
+    "/v1/entries/:id/structure",
+    "content:read",
+    "Inspect a draft\u2019s ordered block keys, concrete edit paths, placement rules, registered fields and revision for an entry.patch proposal",
+    (tx, c, actor) => entryStructure(tx, id(c.req.param("id")), actor)
+  );
   write(
     "PUT",
     "/v1/entries/:id",
@@ -6831,37 +7763,11 @@ function registerEntries({ read, write, paths }) {
     "Remove an entry from delivery without changing its draft",
     { expected_published_revision: number },
     async (tx, b, actor, c) => {
-      const entry = await lockedEntry(tx, c);
-      const expected = integer(b.expected_published_revision, "expected_published_revision");
-      if (entry.published_revision !== expected) {
-        throw new ApiError(409, "publication_conflict", "Published revision changed", {
-          current_revision: entry.published_revision
-        });
-      }
-      if (await approvalRequired(tx)) {
-        throw new ApiError(
-          409,
-          "approval_required",
-          "Use an independently approved release to unpublish"
-        );
-      }
-      const dependent = (await tx.query(
-        `SELECT r.entry_id, e.model_id, e.owner_actor FROM cms.revision_references r
-           JOIN cms.entries e ON e.id=r.entry_id AND e.published_revision=r.revision
-           WHERE r.target_id=$1 AND r.entry_id<>$1 AND e.archived_at IS NULL LIMIT 1`,
-        [entry.id]
-      )).rows[0];
-      if (dependent) {
-        throw new ApiError(
-          409,
-          "referenced_by_published",
-          "Published content still references this entry",
-          canReadEntry(tx, actor, dependent) ? { entry: dependent.entry_id } : void 0
-        );
-      }
-      await tx.query("UPDATE cms.entries SET published_revision=NULL WHERE id=$1", [entry.id]);
-      await audit(tx, actor.id, "entry.unpublish", entry.id, { revision: expected });
-      return managementEntry(tx, entry.id, void 0, actor);
+      const entry = id(c.req.param("id"));
+      await transitionEntries(tx, actor, "unpublish", [
+        { entry, expected_published_revision: b.expected_published_revision }
+      ]);
+      return managementEntry(tx, entry, void 0, actor);
     }
   );
   read(
@@ -7018,53 +7924,45 @@ function registerEntries({ read, write, paths }) {
       return { id: entry.id, locale: b.locale, translation_key: b.translation_key };
     }
   );
-  for (const action of ["archive", "unarchive"]) {
+  for (const action of ["archive", "unarchive", "unpublish"]) {
+    const publishing = action === "unpublish";
+    const key = publishing ? "expected_published_revision" : "expected_revision";
     write(
       "POST",
-      `/v1/entries/:id/${action}`,
-      "content:write",
-      `${action === "archive" ? "Archive" : "Restore archived"} content without destroying history`,
-      { expected_revision: number },
-      async (tx, b, actor, c) => {
-        const entry = await one(tx, "SELECT * FROM cms.entries WHERE id=$1 FOR UPDATE", [
-          id(c.req.param("id"))
-        ]);
-        if (entry.draft_revision !== integer(b.expected_revision, "expected_revision")) {
-          throw new ApiError(409, "revision_conflict", "Draft changed");
-        }
-        if (action === "archive") {
-          if (entry.published_revision) {
-            throw new ApiError(409, "still_published", "Unpublish before archiving");
-          }
-          const incoming = (await tx.query(
-            "SELECT r.entry_id FROM cms.revision_references r JOIN cms.entries e ON e.id=r.entry_id AND (e.draft_revision=r.revision OR e.published_revision=r.revision) WHERE r.target_id=$1 AND e.archived_at IS NULL AND e.id<>$1 LIMIT 1",
-            [entry.id]
-          )).rows[0];
-          if (incoming) {
-            throw new ApiError(
-              409,
-              "referenced_entry",
-              "Active content still references this entry"
-            );
+      "/v1/bulk/" + action,
+      publishing ? "content:publish" : "content:write",
+      "Atomically " + action + " up to 50 entries",
+      {
+        entries: {
+          type: "array",
+          minItems: 1,
+          maxItems: 50,
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["entry", key],
+            properties: { entry: text, [key]: number }
           }
         }
-        await tx.query(
-          `UPDATE cms.entries SET archived_at=${action === "archive" ? "now()" : "NULL"} WHERE id=$1`,
-          [entry.id]
-        );
-        if (action === "unarchive") {
-          await assertSingletonVacant(tx, entry.model_id, entry.id);
-          const current = await one(
-            tx,
-            "SELECT r.data,v.schema FROM cms.revisions r JOIN cms.model_versions v ON v.model_id=r.model_id AND v.version=r.model_version WHERE r.entry_id=$1 AND r.revision=$2",
-            [entry.id, entry.draft_revision]
-          );
-          await validateLinks(tx, current.schema, current.data);
-        }
-        await audit(tx, actor.id, `entry.${action}`, entry.id);
-        return { id: entry.id, archived: action === "archive" };
-      }
+      },
+      (tx, b, actor) => transitionEntries(tx, actor, action, b.entries)
     );
+    if (action !== "unpublish") {
+      write(
+        "POST",
+        "/v1/entries/:id/" + action,
+        "content:write",
+        (action === "archive" ? "Archive" : "Restore archived") + " content without destroying history",
+        { expected_revision: number },
+        async (tx, b, actor, c) => {
+          const entry = id(c.req.param("id"));
+          await transitionEntries(tx, actor, action, [
+            { entry, expected_revision: b.expected_revision }
+          ]);
+          return { id: entry, archived: action === "archive" };
+        }
+      );
+    }
   }
   read(
     "/v1/entries/:id/history",
@@ -7480,17 +8378,17 @@ function registerQuery({ query, paths }) {
     locale: text,
     fallback: { type: "boolean" }
   };
-  for (const path of ["/v1/content/query", "/v1/query", "/v1/preview/query"]) {
+  for (const path2 of ["/v1/content/query", "/v1/query", "/v1/preview/query"]) {
     query(
-      path,
-      path === "/v1/query" ? "content:read" : path === "/v1/content/query" ? DELIVERY : void 0,
+      path2,
+      path2 === "/v1/query" ? "content:read" : path2 === "/v1/content/query" ? DELIVERY : void 0,
       "Query content with filters, search, projections and bounded references",
       properties,
       async (tx, b, c, actor) => {
-        if (path === "/v1/query") {
+        if (path2 === "/v1/query") {
           return queryContent(tx, b, { actor });
         }
-        if (path === "/v1/content/query") {
+        if (path2 === "/v1/content/query") {
           return queryContent(tx, b, deliveryContext(deliveryCaller(c)));
         }
         const session = await previewSession(tx, c);
@@ -7500,19 +8398,19 @@ function registerQuery({ query, paths }) {
         };
       }
     );
-    paths[path].post.requestBody.content["application/json"].schema.required = ["model"];
-    if (path.includes("/preview/")) {
-      paths[path].post.security = [{ previewToken: [] }];
+    paths[path2].post.requestBody.content["application/json"].schema.required = ["model"];
+    if (path2.includes("/preview/")) {
+      paths[path2].post.security = [{ previewToken: [] }];
     }
   }
-  for (const path of ["/v1/content/resolve", "/v1/preview/resolve"]) {
+  for (const path2 of ["/v1/content/resolve", "/v1/preview/resolve"]) {
     query(
-      path,
-      path.includes("/preview/") ? void 0 : DELIVERY,
+      path2,
+      path2.includes("/preview/") ? void 0 : DELIVERY,
       "Resolve a site path to a visible entry or a redirect",
       { path: text },
       async (tx, b, c) => {
-        if (!path.includes("/preview/")) {
+        if (!path2.includes("/preview/")) {
           return resolveRoute(tx, b.path, deliveryContext(deliveryCaller(c)));
         }
         const session = await previewSession(tx, c);
@@ -7522,8 +8420,8 @@ function registerQuery({ query, paths }) {
         };
       }
     );
-    if (path.includes("/preview/")) {
-      paths[path].post.security = [{ previewToken: [] }];
+    if (path2.includes("/preview/")) {
+      paths[path2].post.security = [{ previewToken: [] }];
     }
   }
 }
@@ -8039,6 +8937,7 @@ function registerWorkflows({ read, write, query, paths }) {
           expected_revision: op.expected_revision,
           diff: diff(readable(actor, op.before ?? {}), readable(actor, op.data))
         })),
+        ...!redactErrors && { edits: planReview(change.operations).edits },
         receipt: change.result ?? null,
         next: committed ? { action: "stage_exact_revisions", method: "POST", path: "/v1/releases" } : rejected ? { action: "create_corrected_proposal", method: "POST", path: "/v1/changesets" } : validation.valid ? {
           action: "commit_drafts",
@@ -8053,9 +8952,21 @@ function registerWorkflows({ read, write, query, paths }) {
     "POST",
     "/v1/changesets/:id/commit",
     "content:write",
-    "Validate again and commit all draft changes atomically",
-    {},
-    (tx, _b, actor, c) => commitChanges(tx, id(c.req.param("id")), actor.id)
+    "Validate and commit drafts atomically. Optionally decide each edit in review order.",
+    {
+      accepted_edits: {
+        type: "array",
+        items: { type: "boolean" },
+        minItems: 1,
+        description: "One boolean per review.edits item in order. Use reject to decline everything."
+      }
+    },
+    (tx, b, actor, c) => {
+      if (b.accepted_edits !== void 0 && actor.policy?.read_fields && !actor.scopes.includes("admin"))
+        throw new ApiError(403, "field_forbidden", "Individual decisions require full read access");
+      return commitChanges(tx, id(c.req.param("id")), actor.id, b.accepted_edits);
+    },
+    []
   );
   write(
     "POST",
@@ -8079,8 +8990,9 @@ function registerWorkflows({ read, write, query, paths }) {
     const rows = (await tx.query(
       `SELECT r.id,r.title,r.description,r.state,r.actor,r.created_at,r.published_at,
                 r.baseline_version::text AS baseline_version,r.created_at::text AS cursor_at,
+                s.status AS schedule_status,s.scheduled_for,
                 (SELECT count(*)::integer FROM cms.release_entries re WHERE re.release_id=r.id) AS entry_count
-         FROM cms.releases r
+         FROM cms.releases r LEFT JOIN cms.release_schedules s ON s.release_id=r.id
          WHERE ($1::text IS NULL OR r.state=$1)
            AND ($2::text[] IS NULL OR NOT EXISTS (
              SELECT 1 FROM cms.release_entries re JOIN cms.entries e ON e.id=re.entry_id
@@ -8387,8 +9299,10 @@ function registerWorkflows({ read, write, query, paths }) {
             type: s.type ?? "schema",
             required: m.schema.required?.includes(name) ?? false,
             description: s.description ?? "",
+            ...s["x-cms-keyed"] ? containerRules2(s) : {},
             ...s["x-cms-reference"] ? { reference: s["x-cms-reference"] } : {}
           })),
+          containers: describeContainers(readableSchema(actor, m.schema)).templates,
           contract: `/v1/models/${m.id}/contract`
         })),
         limits: {
@@ -8400,6 +9314,7 @@ function registerWorkflows({ read, write, query, paths }) {
         workflow: [
           { step: "discover", method: "GET", path: "/v1/models/{id}/contract" },
           { step: "inspect", method: "POST", path: "/v1/query" },
+          { step: "structure", method: "GET", path: "/v1/entries/{id}/structure" },
           { step: "propose", method: "POST", path: "/v1/changesets" },
           { step: "review", method: "GET", path: "/v1/changesets/{id}/review" },
           { step: "commit_drafts", method: "POST", path: "/v1/changesets/{id}/commit" },
@@ -8412,6 +9327,8 @@ function registerWorkflows({ read, write, query, paths }) {
           "Discover the current schema before writing.",
           "Use a unique Idempotency-Key per intended mutation; reuse it only for an identical retry.",
           "Read expected revisions before changing entries.",
+          "Inspect entry structure for concrete container paths. Read templates[container.template] for block definitions. Add operations to the proposal object and submit it in a changeset operations array for review.",
+          "For keyed arrays, preserve _key on edits. Use insert with a fresh _key or move by key and anchor with before or after. Initialize missing arrays with set. Check the model contract for type-specific fields.",
           "A proposal and draft commit do not publish. Publication requires an explicit operation and grant.",
           "Refetch on conflicts; never guess the current revision."
         ],
@@ -8601,8 +9518,8 @@ function createApp(db, options = {}) {
   );
   if (notifier) {
     app.use("/v1/*", async (c, next) => {
-      const path = c.req.path;
-      if (c.req.method === "GET" || c.req.method === "OPTIONS" || path === TICK_PATH || path.startsWith("/v1/content") || path.startsWith("/v1/preview")) {
+      const path2 = c.req.path;
+      if (c.req.method === "GET" || c.req.method === "OPTIONS" || path2 === TICK_PATH || path2.startsWith("/v1/content") || path2.startsWith("/v1/preview")) {
         return next();
       }
       let before;
@@ -8646,7 +9563,7 @@ function createApp(db, options = {}) {
     return c.json({ error: { code: "internal_error", message: "Unexpected server error" } }, 500);
   });
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
-  app.get("/health", (c) => c.json({ status: "ok", version: "1.0.1" }));
+  app.get("/health", (c) => c.json({ status: "ok", version: "1.1.0" }));
   app.get("/ready", async (c) => {
     try {
       const result = await db.query("SELECT version FROM cms.delivery_version WHERE id=true");
@@ -8654,7 +9571,10 @@ function createApp(db, options = {}) {
       await db.query("SELECT 1 FROM cms.publication_history LIMIT 1");
       await db.query("SELECT kind, delivery FROM cms.models LIMIT 1");
       await db.query("SELECT updated_at, published_at FROM cms.entries LIMIT 1");
-      return c.json({ status: "ready", version: "1.0.1" });
+      await db.query(
+        "SELECT d.id, d.field, m.version, p.expires_at FROM cms.discussions d JOIN cms.discussion_messages m ON m.thread_id=d.id JOIN cms.entry_presence p ON p.entry_id=d.entry_id LIMIT 0"
+      );
+      return c.json({ status: "ready", version: "1.1.0" });
     } catch {
       return c.json({ status: "unavailable" }, 503);
     }
@@ -8682,6 +9602,7 @@ function createApp(db, options = {}) {
   registerOperations(router, metrics);
   registerModels(router);
   registerEntries(router);
+  registerDiscussions(router);
   registerWorkflows(router);
   registerPreviews(router);
   registerAssets(router, storage);
@@ -8693,7 +9614,7 @@ function createApp(db, options = {}) {
     openapi: "3.1.0",
     info: {
       title: "supaCMS",
-      version: "1.0.1",
+      version: "1.1.0",
       description: "Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords."
     },
     paths: router.orderedPaths(),

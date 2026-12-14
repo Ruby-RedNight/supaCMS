@@ -1,6 +1,10 @@
-# Install supaCMS 1.0.1
+# Install supaCMS 1.1.0
 
 Requires Node.js 22 or newer and npm. Use the source archive from the same release as the SDK. The local API uses embedded PostgreSQL and needs no Supabase account. The Astro workshop is an optional maintainer example and needs the separate local Supabase setup.
+
+## Try the editor first
+
+For a disposable project with published articles, products and menus, follow the [Studio walkthrough](STUDIO.md). Use one server address for both Studio and the site. To start with your own persistent data, follow the steps below.
 
 ## Start an empty project
 
@@ -53,16 +57,30 @@ supabase functions deploy supacms --no-verify-jwt
 Install the accompanying SDK archive into your application's directory:
 
 ```sh
-npm install /absolute/path/to/supacms-client-1.0.1.tgz
+npm install /absolute/path/to/supacms-client-1.1.0.tgz
 ```
 
 This release is not yet on npm. See [SDK documentation](../packages/client/README.md) for the core client, Astro loaders, Next preview handlers, and TanStack query options. HTTP works without the SDK. Use server-side credentials for management. Delivery honors each model's `delivery` level: `public` models need no credential, `authenticated` models need a Supabase Auth JWT (`cms.content({ token: userJwt })`), and `private` models need a management credential. `cms.content()` is anonymous by default and never inherits the management token. `content.singleton('settings')` reads a singleton model. Register each deployed preview target using its actual HTTPS entry URL and wire the preview cookie adapter before offering preview links.
+
+### Page URLs
+
+SupaCMS automatically gives public and authenticated entries readable paths on save. An article titled “Life on the trail” gets `/articles/life-on-the-trail`. Use `entry.url` in links. A frontend route handler can look up any published path through the SDK.
+
+```ts
+const result = await cms.content().resolve(new URL(request.url).pathname);
+if (result.redirect) {
+  return Response.redirect(new URL(result.path, request.url), 308);
+}
+return renderPage(result.entry);
+```
+
+Supply your site's `renderPage` function and handle a 404 from the resolver as a missing page. An optional **Page path** field in Studio overrides the generated URL. Use internal entry links in menus to follow path changes automatically.
 
 ## Connect an agent
 
 Issue an agent-specific credential through `/v1/credentials`; prefer model-scoped grants and expiration. Copy the desired complete skill folders from [agent-kit](../agent-kit/README.md) into your client's skill directory.
 
-For MCP, build the local artifact with `npm run mcp:pack`, then install `dist/supacms-mcp-1.0.1.tgz` in a consumer directory using `npm install /absolute/path/to/the/archive.tgz`. No source checkout or TypeScript runtime is needed in that directory. Configure the installed command:
+For MCP, build the local artifact with `npm run mcp:pack`, then install `dist/supacms-mcp-1.1.0.tgz` in a consumer directory using `npm install /absolute/path/to/the/archive.tgz`. No source checkout or TypeScript runtime is needed in that directory. Configure the installed command:
 
 ```json
 {

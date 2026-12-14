@@ -1,3 +1,7 @@
+export { siteBlocks, headerMenuSchema, siteBlockRegistry, siteHref, readSiteForm, formAnswers, submitSiteForm, submissionModel, FormInputError } from './site-blocks.js';
+export { planReview, type Edit as ReviewEdit } from './visual-review.js';
+export { defineBlock, createBlockRegistry, registeredBlockFields, type RegisteredBlock, type RegisteredContainerOptions } from './registry.js';
+export { blockContainer, blockKinds, type BlockContainerOptions, type BlockKind } from './containers.js';
 import type { paths } from './generated-api.js';
 export type { paths, components, operations } from './generated-api.js';
 type Method = 'get'|'post'|'put'|'patch'|'delete';
@@ -21,7 +25,7 @@ export type RawOptions = { path?:Record<string,string>; query?:Record<string,unk
  * token override for preview routes. Reuse idempotency keys when retrying writes. */
 export class SupaCMS {
   readonly baseUrl:URL;
-  constructor(baseUrl:string, private token?:string, private transport:typeof fetch=fetch) {
+  constructor(baseUrl:string, private token?:string, private transport:typeof fetch=globalThis.fetch.bind(globalThis)) {
     this.baseUrl=new URL(baseUrl);
     if(!['http:','https:'].includes(this.baseUrl.protocol)||this.baseUrl.username||this.baseUrl.password||this.baseUrl.search||this.baseUrl.hash)throw new Error('Use an HTTP(S) CMS base URL without credentials, query or fragment');
   }

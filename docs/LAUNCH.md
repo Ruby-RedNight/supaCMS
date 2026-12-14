@@ -1,5 +1,7 @@
 # supaCMS developer-preview launch plan
 
+> Historical planning and verification notes. For 1.1.0, see the [current capabilities](CAPABILITIES.md), [release notes](../CHANGELOG.md) and [Studio walkthrough](STUDIO.md).
+
 Prepared September 14, 2026. Target: a self-hosted developer preview plus a durable showcase. This is not a multi-tenant hosted CMS service. Provider, repository, domain, and public-audience choices remain owner decisions (MIT license selected for RedNight LLC). No production deployment is implied by preparation.
 
 The September 18 [agent-first roadmap](AGENT-FIRST-ROADMAP.md) defines the broader product direction and implementation sequence. This document remains the operational checklist for the smaller developer-preview release; its deferred-scope list does not defer agent evaluations or capabilities required by later roadmap milestones. Regenerate and verify release artifacts after subsequent implementation changes before distribution.

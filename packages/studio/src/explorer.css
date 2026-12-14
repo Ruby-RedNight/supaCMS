@@ -1,0 +1,596 @@
+.library {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-rows: 66px minmax(0, 1fr);
+  height: 100dvh;
+}
+.library .refresh {
+  margin-left: auto;
+}
+.library aside {
+  display: flex;
+}
+.library nav button {
+  padding: 11px 14px;
+  gap: 12px;
+  font-size: 14px;
+}
+.library nav button[aria-current='true'] {
+  font-weight: 670;
+}
+.railTitle {
+  font-weight: 550;
+  color: var(--sub);
+  font-size: 12px;
+  margin: 8px 14px 10px;
+}
+.railTitle:not(:first-child) {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin-top: 22px;
+}
+.libraryMain {
+  padding: clamp(20px, 3.3vw, 60px);
+  overflow: auto;
+  position: relative;
+}
+.libraryMain h1 {
+  font-size: 32px;
+  line-height: 1.2;
+  margin: 0;
+  letter-spacing: -1.2px;
+}
+.heading,
+.tools,
+.count,
+.bulk,
+.commands,
+.notice,
+.dialogHead,
+.dialogActions,
+.publishGroup,
+.sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.heading,
+.tools,
+.count,
+.dialogHead {
+  justify-content: space-between;
+}
+.heading {
+  margin-bottom: 20px;
+}
+.heading select,
+dialog .commands select {
+  width: auto;
+  max-width: 50%;
+}
+.libraryMain .tabs {
+  border-bottom: 1px solid var(--line);
+  overflow: auto;
+}
+.libraryMain .tabs button {
+  font-size: 14px;
+}
+.tabs button span {
+  font-size: 12px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #f0f3f3;
+}
+.tabs button.active span {
+  background: var(--tint);
+}
+.tools {
+  margin: 22px 0;
+}
+.tools .search {
+  width: min(360px, 65%);
+}
+.sort {
+  position: relative;
+}
+.sort svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+.sort select {
+  padding: 8px 8px 8px 34px;
+  font-size: 13px;
+}
+.gridbox,
+.releases {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 10px;
+}
+.libraryMain table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  table-layout: fixed;
+}
+.libraryMain th,
+.libraryMain td {
+  padding: 12px 10px;
+  color: var(--sub);
+  font-weight: 460;
+  font-size: 13px;
+}
+.libraryMain th {
+  background: #f6f9f8;
+  font-weight: 610;
+  font-size: 12px;
+}
+.libraryMain td {
+  border-top: 1px solid #eaf0ee;
+}
+.libraryMain th:first-child,
+.libraryMain td:first-child {
+  width: 48px;
+  text-align: center;
+  padding-left: 18px;
+}
+.libraryMain th:nth-child(3) {
+  width: 19%;
+}
+.libraryMain th:nth-child(4) {
+  width: 23%;
+}
+.libraryMain th:last-child {
+  width: 40px;
+}
+.libraryMain input[type='checkbox'] {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.libraryMain tr {
+  cursor: pointer;
+}
+.libraryMain tr:hover,
+.releases button:hover {
+  background: #f6faf9;
+}
+.libraryMain tr.picked {
+  background: #edfaf5;
+}
+.libraryMain .entryName {
+  background: none;
+  border: none;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 0;
+  color: #1b3030;
+  font-size: 14px;
+  font-weight: 650;
+}
+.entryName span:last-child,
+.entryName small,
+.releases span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entryName small,
+.releases small {
+  display: block;
+  font-weight: 430;
+  margin-top: 3px;
+}
+.entryName .thumb {
+  width: 60px;
+  height: 44px;
+}
+.libraryMain .badge {
+  width: fit-content;
+}
+.count {
+  margin: 16px 0;
+}
+.empty {
+  padding: 36px 0;
+  text-align: center;
+}
+.bulk {
+  position: sticky;
+  bottom: 0;
+  flex-wrap: wrap;
+  background: #163e36;
+  border-radius: 12px;
+  color: #fff;
+  box-shadow: 0 6px 24px #102f2826;
+  gap: 2px;
+  padding: 10px;
+  margin: 20px 0 0;
+}
+.bulk b {
+  padding: 0 12px;
+  font-size: 13px;
+}
+.bulk button {
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 520;
+  gap: 5px;
+  color: white;
+  background: none;
+  border: 0;
+}
+.bulk button:not(:disabled):hover {
+  background: #326257;
+}
+.bulk button:focus-visible {
+  outline-color: white;
+}
+.bulk button:last-child {
+  margin-left: auto;
+}
+.bulk svg {
+  width: 15px;
+}
+.releases {
+  margin-top: 24px;
+}
+.releases > p {
+  padding: 25px;
+}
+.releases button {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 20px;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 15px;
+}
+.releases button:last-child {
+  border-bottom: 0;
+}
+.releases span {
+  flex: 1;
+}
+.releases button > svg:first-child {
+  color: var(--accent);
+  width: 22px;
+  height: 22px;
+}
+.libraryMain h1 + p {
+  color: var(--sub);
+  margin-top: 10px;
+}
+.notice {
+  background: var(--tint);
+  color: #175641;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 12px 0 20px;
+}
+.notice button {
+  margin-left: auto;
+}
+dialog {
+  width: min(510px, 94vw);
+  border: 0;
+  border-radius: 16px;
+  color: inherit;
+  box-shadow: 0 18px 100px #072a2536;
+  padding: 24px;
+  max-height: 90dvh;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #11292a5c;
+}
+.dialogHead h2 {
+  font:
+    680 23px/1.2 'DM Sans Variable',
+    sans-serif;
+  letter-spacing: -0.6px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+dialog fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+dialog p,
+dialog label,
+dialog .commands,
+dialog ul,
+.dialogActions {
+  margin: 16px 0;
+}
+dialog p {
+  color: var(--sub);
+}
+dialog ul {
+  list-style: none;
+  padding: 0;
+  max-height: 32vh;
+  overflow: auto;
+}
+dialog li {
+  border-top: 1px solid var(--line);
+  padding: 11px 0;
+  font-weight: 570;
+  overflow-wrap: anywhere;
+}
+dialog li small {
+  float: right;
+  max-width: 60%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+dialog pre {
+  clear: both;
+  background: #f0f4f3;
+  padding: 12px;
+}
+dialog input,
+dialog select {
+  margin-top: 6px;
+  font-weight: 450;
+}
+.dialogActions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-bottom: 0;
+}
+.commands {
+  flex-wrap: wrap;
+}
+.publishGroup {
+  gap: 0;
+}
+.publishGroup .primary:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.publishGroup .primary:last-of-type {
+  padding-inline: 9px;
+  border-left: 1px solid #ffffff40;
+  border-radius: 0 8px 8px 0;
+}
+#publish-menu {
+  position: fixed;
+  inset: 57px 20px auto auto;
+  margin: 0;
+  padding: 6px;
+  box-shadow: 0 8px 28px #172c2b20;
+  min-width: 180px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#publish-menu button {
+  border: none;
+  width: 100%;
+  justify-content: flex-start;
+}
+.danger {
+  color: #ad3b2c;
+}
+.backList {
+  padding: 7px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (max-width: 1050px) {
+  .library {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .library .brand {
+    width: 200px;
+    padding-left: 15px;
+  }
+  .library aside {
+    padding-inline: 7px;
+  }
+  .libraryMain th:nth-child(4) {
+    width: 24%;
+  }
+  .entryName .thumb {
+    width: 42px;
+    height: 36px;
+  }
+  .libraryMain .entryName {
+    gap: 8px;
+  }
+  .library footer {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 900px) {
+  .libraryMain th:nth-child(4),
+  .libraryMain td:nth-child(4),
+  .backList span {
+    display: none;
+  }
+  .libraryMain th:nth-child(3) {
+    width: 115px;
+  }
+  .workspace .brand {
+    margin-right: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .library {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 56px auto minmax(0, 1fr);
+  }
+  .library header {
+    padding-right: 12px;
+  }
+  .library aside {
+    border: 0;
+    padding: 0;
+    gap: 0;
+    overflow: auto;
+  }
+  .library aside nav {
+    display: flex;
+    gap: 3px;
+    padding: 8px;
+    flex: none;
+  }
+  .library aside nav button {
+    width: auto;
+    padding: 8px 12px;
+    gap: 6px;
+    margin: 0;
+    font-size: 13px;
+  }
+  .library .railTitle,
+  .library aside footer {
+    display: none;
+  }
+  .libraryMain {
+    padding: 18px 15px;
+  }
+  .libraryMain h1 {
+    font-size: 25px;
+  }
+  .libraryMain .tabs {
+    gap: 18px;
+    justify-content: start;
+  }
+  .libraryMain .tabs button {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .libraryMain .tabs button span {
+    padding: 0 4px;
+  }
+  .libraryMain th:last-child,
+  .libraryMain td:last-child {
+    display: none;
+  }
+  .libraryMain td,
+  .libraryMain th {
+    padding: 11px 5px;
+  }
+  .libraryMain td:first-child,
+  .libraryMain th:first-child {
+    width: 36px;
+    padding-left: 10px;
+  }
+  .libraryMain th:nth-child(3) {
+    width: 96px;
+  }
+  .libraryMain .badge {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  .libraryMain .entryName {
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .entryName small {
+    white-space: nowrap;
+    max-width: 100px;
+  }
+  .tools .search {
+    min-width: 0;
+  }
+  .bulk b {
+    width: 100%;
+    padding: 4px 8px;
+  }
+  .bulk {
+    bottom: 0;
+  }
+  .backList {
+    border: 0;
+    padding: 3px;
+  }
+  #actions .publishGroup svg {
+    display: block;
+  }
+  #actions .publishGroup button:last-of-type {
+    padding-inline: 5px;
+  }
+  #actions .publishGroup button:first-child {
+    padding-inline: 8px;
+  }
+  #actions button {
+    height: 34px;
+  }
+  #publish-menu {
+    right: 8px;
+  }
+  #actions #publish-menu button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 425px) {
+  .workspace .brand svg {
+    display: none;
+  }
+  .libraryMain .tabs {
+    gap: 12px;
+  }
+  .libraryMain .tabs button {
+    font-size: 12px;
+  }
+  .entryName .thumb {
+    width: 30px;
+    height: 34px;
+  }
+  .libraryMain .badge {
+    padding: 4px;
+  }
+  .sort select {
+    max-width: 120px;
+  }
+}
+@media (max-width: 345px) {
+  .workspace .brand {
+    display: none;
+  }
+  .entryName .thumb {
+    display: none;
+  }
+}
+.releases button > small {
+  max-width: 43%;
+  white-space: normal;
+  text-align: right;
+}
+.releases button > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.library .mobileDisconnect {
+  display: none;
+}
+@media (max-width: 760px) {
+  .library .mobileDisconnect {
+    display: flex;
+  }
+  .releases button {
+    padding: 14px 9px;
+    gap: 8px;
+  }
+  .releases button > svg:first-child {
+    display: none;
+  }
+  .bulk {
+    max-height: 42dvh;
+    overflow-y: auto;
+  }
+}

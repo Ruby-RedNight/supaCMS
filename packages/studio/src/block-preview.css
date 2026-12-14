@@ -1,0 +1,40 @@
+.contentBlock {
+  display: block;
+  white-space: pre-wrap;
+  margin-block: 1em;
+}
+.contentBlock.heading {
+  font-size: 1.4em;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.contentBlock.quote {
+  border-left: 3px solid #347363;
+  padding-left: 1em;
+  font-style: italic;
+}
+.contentBlock.quote cite {
+  display: block;
+  font-size: 0.85em;
+  margin-top: 0.5em;
+  font-style: normal;
+}
+.contentBlock.callout {
+  padding: 1em;
+  background: #eff6f3;
+  color: #214b42;
+  border-radius: 8px;
+}
+.contentBlock.image {
+  font-size: 0.9em;
+  text-align: center;
+}
+.contentBlock.image img {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5em;
+}
+.contentBlock.group {
+  border-left: 2px solid #a1c8bb;
+  padding-left: 1em;
+}

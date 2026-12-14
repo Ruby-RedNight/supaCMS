@@ -93,10 +93,10 @@ test('repeat runs migrate, apply the runtime role and set its password idempoten
     assert.deepEqual(summary.bucket, { status: 'skipped' });
     assertNoSecrets(lines);
   }
-  const versions = await db.query('SELECT version FROM public.supacms_migrations');
+  const versions = await db.query('SELECT version FROM public.supacms_migrations ORDER BY version');
   assert.deepEqual(
     versions.rows.map(r => r.version),
-    [1],
+    [1, 2, 3],
   );
   const role = await db.query(
     "SELECT rolbypassrls, rolsuper, rolpassword IS NOT NULL AS has_password FROM pg_authid WHERE rolname='supacms_runtime'",

@@ -1,0 +1,138 @@
+.siteDemo .proposalBar {
+  z-index: 8;
+  font:
+    14px/1.4 'DM Sans Variable',
+    system-ui;
+}
+.siteDemo .proposalBar select {
+  width: auto;
+  max-width: 145px;
+  min-width: 0;
+  font-size: 13px;
+}
+.siteDemo .proposalBar [role='alert'] {
+  flex-basis: 100%;
+  color: #98312c;
+}
+.siteDemo [data-review-state] {
+  outline: 2px dashed #be842c;
+  outline-offset: 4px;
+  border-radius: 5px;
+}
+.siteDemo [data-review-state='accepted'] {
+  outline-color: #338069;
+}
+.siteDemo [data-review-state='rejected'] {
+  outline-color: #b25850;
+}
+.siteDemo .changeCard {
+  margin: 14px 0 22px;
+  border: 1px solid #dec79c;
+  border-left: 4px solid #be842c;
+  background: white;
+  border-radius: 10px;
+  padding: 12px;
+  font:
+    14px/1.45 'DM Sans Variable',
+    system-ui;
+  color: #183831;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  min-width: 0;
+  box-shadow: 0 3px 9px #18383108;
+}
+.changeCard:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.siteDemo .changeCard[data-choice='true'] {
+  border-color: #338069;
+}
+.siteDemo .changeCard[data-choice='false'] {
+  border-color: #b25850;
+}
+.changeHeading,
+.changeButtons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.changeCard button {
+  font-size: 13px;
+  min-height: 32px;
+  padding: 5px 9px;
+}
+.changeCard .changeButtons button:first-child {
+  background: #185641;
+  color: white;
+  border-color: #185641;
+}
+.changeCard .changeButtons button:nth-child(2) {
+  color: #97322b;
+}
+.changeCard .changeDetails {
+  background: none;
+  border: none;
+  font-size: 12px;
+  padding: 2px 0;
+  color: #45645b;
+  text-decoration: underline;
+}
+.changeCard code {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.changeValues {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.changeValues > div {
+  padding: 9px;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  background: #fff2ed;
+  max-height: 280px;
+  overflow: auto;
+}
+.changeValues > div + div {
+  background: #eaf5ee;
+}
+.changeValues small {
+  display: block;
+  font-weight: bold;
+  margin-bottom: 4px;
+  color: inherit;
+}
+@media (max-width: 750px) {
+  .siteDemo .proposalBar {
+    gap: 5px;
+    padding: 8px;
+  }
+  .siteDemo .proposalBar b {
+    max-width: 100%;
+    width: 100%;
+  }
+  .siteDemo .proposalBar select {
+    max-width: 115px;
+    min-height: 30px;
+    padding: 3px;
+    font-size: 12px;
+  }
+  .siteDemo .proposalBar button {
+    padding: 5px;
+    font-size: 12px;
+  }
+}
+.changeValues mark {
+  color: inherit;
+  background: #f5d1c5;
+  border-radius: 3px;
+}
+.changeValues > div + div mark {
+  background: #c6e9d5;
+}

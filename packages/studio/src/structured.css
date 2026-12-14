@@ -1,0 +1,426 @@
+.structured {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.structuredRow {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+  background: white;
+}
+.structuredRow:focus-within {
+  border-color: #86b7ab;
+}
+.structuredRow[data-place='before'] {
+  box-shadow: 0 -3px var(--accent);
+}
+.structuredRow[data-place='after'] {
+  box-shadow: 0 3px var(--accent);
+}
+.structuredHead,
+.blockCount,
+.blockUndo {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.structuredHead {
+  background: #f5f8f7;
+  border-radius: 10px;
+  padding: 6px;
+}
+.structuredHead button,
+.blockCount button,
+.blockUndo button {
+  background: transparent;
+  border: 0;
+  min-height: 30px;
+  padding: 4px 5px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.structuredHead button:hover:not(:disabled) {
+  background: #e2ece9;
+  color: var(--accent);
+}
+.structuredHead svg {
+  width: 16px;
+  height: 16px;
+}
+.structuredHead .blockGrip {
+  cursor: grab;
+  padding-inline: 2px;
+}
+.structuredHead .blockGrip:active {
+  cursor: grabbing;
+}
+.structuredHead .blockFold {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  color: #213e38;
+  padding-inline: 2px;
+  gap: 4px;
+}
+.blockFold[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.blockFold span,
+.blockUndo span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blockCount,
+.blockUndo {
+  justify-content: space-between;
+}
+.blockCount button,
+.blockUndo button {
+  color: var(--accent);
+}
+.blockUndo {
+  background: var(--tint);
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+.structured .blockAdd {
+  color: var(--accent);
+  border-style: dashed;
+  padding: 9px;
+  width: 100%;
+  font-size: 13px;
+}
+.blockFields {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.blockFields .blockFields {
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--line);
+}
+.blockProperty label {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.blockProperty small {
+  overflow-wrap: anywhere;
+  display: block;
+  margin-top: 5px;
+}
+.blockProperty :is(input, textarea, select) {
+  font-size: 14px;
+  padding: 7px 10px;
+}
+@media (max-width: 480px) {
+  .structuredHead button {
+    padding-inline: 3px;
+  }
+  .structuredHead {
+    padding: 5px 3px;
+  }
+  .blockFields {
+    padding: 10px;
+  }
+}
+.blockRequired::after {
+  content: ' *';
+  color: var(--accent);
+}
+.blockChooser {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr));
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f5f8f7;
+  font-size: 13px;
+}
+.blockChooser .blockCount {
+  grid-column: 1/-1;
+  font-weight: 600;
+}
+.blockChooser > button {
+  justify-content: flex-start;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.blockChooser svg {
+  color: var(--accent);
+  width: 17px;
+  height: 17px;
+}
+.blockFold strong {
+  color: var(--accent);
+  font-size: 12px;
+  margin-right: 4px;
+}
+
+/* Match the column controls to the space available in the editor pane. */
+.structuredRow {
+  container: editor-row / inline-size;
+}
+.blockProperty {
+  min-width: 0;
+}
+.blockFields[data-columns] > .blockProperty[data-slot] {
+  padding: 10px;
+  background: #f7faf9;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.blockFields .structuredRow .blockFields {
+  padding: 10px;
+  border: 0;
+}
+.blockProperty[data-slot] > label {
+  color: var(--accent);
+  font-weight: 650;
+}
+.structured[data-accept] {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+  border-radius: 8px;
+  background: var(--tint);
+}
+.slotNotice {
+  color: var(--accent);
+  grid-column: 1/-1;
+}
+.slotMoves {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 4px 8px 0;
+}
+.slotMoves button {
+  color: var(--accent);
+  padding: 5px;
+  font-size: 12px;
+  border: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.slotMoves svg {
+  width: 14px;
+  height: 14px;
+}
+.blockFold strong {
+  flex-shrink: 0;
+  max-width: 65%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.referenceList,
+.referencePicker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.referenceList button,
+.blockChooser > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.referenceRow {
+  display: flex;
+  align-items: center;
+  background: #f5f8f7;
+  border-radius: 8px;
+  padding: 4px 6px;
+}
+.referenceRow span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.referenceRow button {
+  padding: 5px;
+  border: 0;
+  background: transparent;
+}
+.referencePicker {
+  padding: 8px;
+  border-radius: 8px;
+  background: #f5f8f7;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.referencePicker button {
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0;
+}
+.referencePicker small {
+  font-weight: 400;
+  margin-top: 2px;
+}
+@container editor-row (min-width:315px) {
+  .blockFields[data-columns] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .blockFields[data-columns] > .blockProperty:not(:has(> select)) {
+    grid-column: 1/-1;
+  }
+}
+@container editor-row (min-width:560px) {
+  .blockFields[data-columns] > .blockProperty[data-slot]:not(:has(> select)) {
+    grid-column: auto;
+  }
+}
+@container editor-row (max-width:360px) {
+  .structuredHead .blockFold:has(strong) {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 1px 5px;
+    text-align: left;
+  }
+  .blockFold:has(strong) svg {
+    grid-row: 1/3;
+  }
+  .blockFold strong {
+    max-width: 100%;
+  }
+  .blockFold:has(strong) span {
+    color: var(--sub);
+    font-weight: 500;
+    font-size: 12px;
+  }
+}
+@container editor-row (max-width: 275px) {
+  .structuredHead {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .structuredHead .blockFold {
+    flex: 1 1 calc(100% - 37px);
+  }
+  .siteBlockEditor .structured .blockChooser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .structured .blockAdd {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Each list uses its parent field's full width, including nested menus. */
+.blockFields[data-link] {
+  gap: 8px 12px;
+}
+.blockFields[data-link] > .blockProperty > label {
+  font-size: 12px;
+  color: var(--sub);
+  margin-bottom: 4px;
+}
+@container editor-row (min-width: 300px) {
+  .blockFields[data-link] {
+    grid-template-columns: minmax(0, 1fr) minmax(112px, 34%);
+  }
+  .blockFields[data-link] > [data-property='href'] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@container editor-row (min-width: 565px) {
+  .blockFields[data-link] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) 120px;
+  }
+  .blockFields[data-link] > [data-property='href'] {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+.blockProperty[data-destination] {
+  position: relative;
+  min-width: 0;
+}
+.blockProperty[data-destination] > label {
+  display: block;
+  padding-right: 96px;
+}
+.destinationControl .choosePage {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  font-size: 12px;
+  min-height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+}
+.destinationPath {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.chosenPage,
+.pageSearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chosenPage button {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 6px 9px;
+}
+.chosenPage button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  color: var(--accent);
+  background: var(--tint);
+}
+.chosenPage span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chosenPage svg {
+  flex: none;
+}
+.pagePicker {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 12px;
+}
+.pageSearch {
+  position: relative;
+}
+.pageSearch svg {
+  position: absolute;
+  left: 12px;
+  color: var(--sub);
+}
+.pageSearch input {
+  padding-left: 36px;
+}
+.pageResults {
+  max-height: 45vh;
+  overflow: auto;
+}
+.pageResults .feedRow {
+  text-align: left;
+  width: 100%;
+}
+.pageResults .feedRow span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.pageResults .feedRow small {
+  display: block;
+}

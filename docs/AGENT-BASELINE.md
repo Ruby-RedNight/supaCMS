@@ -1,12 +1,12 @@
 # Agent capability baseline
 
-Updated September 19, 2026. This records local implementation evidence and remaining work, not production certification or measured LLM task success.
+Updated December 14, 2026. This records local implementation evidence and remaining work, not production certification or measured LLM task success.
 
 ## What is executable today
 
-[Operation coverage](OPERATION-COVERAGE.md) enumerates all 97 HTTP operations, their SDK paths, MCP names, declared authority, retry-key requirement and compact-profile discovery group. Generate it with `npm run capabilities:generate`; `npm run capabilities:check` verifies drift and checks that every group exposes its operations without retaining the previous extra group.
+[Operation coverage](OPERATION-COVERAGE.md) enumerates the HTTP operations, their SDK paths, MCP names, declared authority, retry-key requirement and compact-profile discovery group. Generate it with `npm run capabilities:generate`; `npm run capabilities:check` verifies drift and checks that every group exposes its operations without retaining the previous extra group.
 
-The full profile exposes 99 fixed tools plus model-specific create tools. The editorial profile starts with 26 tools. Call `discover_cms_tools` with no arguments for the groups, then with `{"group":"assets"}` (or another listed group) and re-list tools. Selecting another group replaces the extra tools; base editorial tools stay available. All operations use the same HTTP API, idempotency keys and permission checks. Loading a group does not grant permission. Model-specific create tools remain a full-profile feature; editorial agents use current model contracts and generic entry/changeset operations.
+The full profile includes model-specific create tools. The generated inventory lists current counts for both profiles. Call `discover_cms_tools` with no arguments for the groups, then with `{"group":"assets"}` (or another listed group) and re-list tools. Selecting another group replaces the extra tools; base editorial tools stay available. All operations use the same HTTP API, idempotency keys and permission checks. Loading a group does not grant permission. Model-specific create tools remain a full-profile feature; editorial agents use current model contracts and generic entry/changeset operations.
 
 | Workflow | Current coverage and validation | Deterministic evidence | Remaining work |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ The full profile exposes 99 fixed tools plus model-specific create tools. The ed
 | Model lifecycle | Versioned schemas, pinned components, contracts, generated types, MCP refresh; schema and version preconditions. | `tests/core.test.ts`, `tests/platform.test.ts`, `tests/mcp-refresh.test.ts` | Partial: migration impact, consumer type integration, hot API upgrades |
 | Draft editing and recovery | Create, patch, restore, archive, history; revision preconditions, validation and idempotency. | `tests/core.test.ts`, `tests/site-export.test.ts`, `tests/clients.test.ts` | Implemented locally; larger alternative workspaces missing |
 | Proposals | Atomic changesets, review/diff, validation, commit receipts and ownership. | `tests/agent-workflows.test.ts`, `tests/core.test.ts` | Implemented locally; long-running jobs missing |
-| References and composition | Model/asset references, keyed sections, pinned components; referential publication checks. | `tests/platform.test.ts`, `tests/recipes.test.ts` | Partial: external application-data references and richer blocks |
+| References and composition | Model and asset references, registered blocks, concrete nested edit paths via `get_entry_structure`, pinned components and referential publication checks. | `tests/platform.test.ts`, `tests/recipes.test.ts` | Partial: external application-data references and richer blocks |
 | Assets | Reserve/sign/finalize, families, usage, duplicates, abandonment and cleanup; MIME/size and access checks. | `tests/platform.test.ts`, `tests/library.test.ts` | Partial: mocked Storage evidence; hosted upload, variants and processing jobs |
 | Localization | Locale configuration, entry assignment, localized delivery and routes. | `tests/site-export.test.ts` | Partial: translation freshness, jobs and review lifecycle |
 | Identity and permissions | Revocable credentials, Supabase JWT identity mapping, grants, ownership, field policy. | `tests/auth-jwt.test.ts`, `tests/credential-expiry.test.ts`, `tests/platform.test.ts` | Partial: remote MCP/OAuth and identity-aware published delivery |

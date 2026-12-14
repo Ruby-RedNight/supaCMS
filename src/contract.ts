@@ -76,7 +76,69 @@ const releaseSummary = {
   published_at: nullableStr,
 };
 
+const containerRules = {
+  path: str,
+  keyed: { const: true },
+  minItems: num,
+  maxItems: nullableNum,
+  region: str,
+  discriminator: str,
+  block_types: array(str),
+};
+const requiredRules = ['path', 'keyed', 'minItems', 'maxItems'];
 export const responseSchemas: Schema = {
+  EntryStructure: object({
+    id: str,
+    model: str,
+    revision: num,
+    model_version: num,
+    current_model_version: num,
+    contract: str,
+    templates: array(
+      object(
+        {
+          ...containerRules,
+          parent_kinds: array(str),
+          definitions: array(
+            object({ id: str, name: str, required: array(str), fields: anyObject }),
+          ),
+        },
+        [...requiredRules, 'definitions'],
+      ),
+    ),
+    containers: array(
+      object(
+        {
+          ...containerRules,
+          template: num,
+          present: { type: 'boolean' },
+          writable: { type: 'boolean' },
+          add_op: { enum: ['set', 'insert', null] },
+          blocks: array(object({ key: str, kind: nullableStr, path: str })),
+        },
+        [...requiredRules, 'template', 'present', 'writable', 'add_op', 'blocks'],
+      ),
+    ),
+    proposal: object({ action: { const: 'entry.patch' }, entry: str, expected_revision: num }),
+  }),
+  Presence: object({
+    viewers: array(object({ actor: str, field: nullableStr })),
+    threads: array(object({ field: str, open: num })),
+    version: str,
+  }),
+  Discussion: object({
+    field: nullableStr,
+    id: str,
+    entry_id: str,
+    revision: num,
+    version: num,
+    assignee: nullableStr,
+    resolved_by: nullableStr,
+    created_at: str,
+    updated_at: str,
+    messages: array(object({ actor: str, message: str, created_at: str })),
+  }),
+  DiscussionPage: page(ref('Discussion')),
   ReleaseReview: object({
     id: str,
     state: str,
@@ -93,17 +155,42 @@ export const responseSchemas: Schema = {
     rules: array(str),
     recovery: anyObject,
   }),
-  AgentReview: object({
-    id: str,
-    state: str,
-    valid: { type: 'boolean' },
-    validation_scope: str,
-    errors: array(anyObject),
-    changes: array(anyObject),
-    receipt: { type: ['object', 'null'] },
-    next: anyObject,
-    publication: str,
-  }),
+  AgentReview: object(
+    {
+      id: str,
+      state: str,
+      valid: { type: 'boolean' },
+      validation_scope: str,
+      errors: array(anyObject),
+      changes: array(anyObject),
+      edits: array(
+        object(
+          {
+            entry: str,
+            path: str,
+            kind: { enum: ['add', 'remove', 'replace', 'reorder', 'create'] },
+            before: {},
+            after: {},
+          },
+          ['entry', 'path', 'kind'],
+        ),
+      ),
+      receipt: { type: ['object', 'null'] },
+      next: anyObject,
+      publication: str,
+    },
+    [
+      'id',
+      'state',
+      'valid',
+      'validation_scope',
+      'errors',
+      'changes',
+      'receipt',
+      'next',
+      'publication',
+    ],
+  ),
   ModelTypes: object({ language: { const: 'typescript' }, source: str }),
   ModelContract: object({ model: str, version: num, input_schema: anyObject }),
   ContentVersion: object({ version: str }),
@@ -133,6 +220,7 @@ export const responseSchemas: Schema = {
   Locale: object({ code: str, fallback: { type: ['string', 'null'] } }),
   Locales: object({ items: array(ref('Locale')) }),
   Translation: object({ id: str, locale: str, translation_key: str }),
+  BatchResult: object({ entries: array(str) }),
   Archived: object({ id: str, archived: { type: 'boolean' } }),
   Query: object(
     {
@@ -247,11 +335,15 @@ export const responseSchemas: Schema = {
     ),
   ),
   Revocation: object({ id: str, revoked: { const: true } }),
-  ChangesetResult: object({
-    id: str,
-    state: { const: 'committed' },
-    entries: array(object({ entry: str, revision: num, model_version: num })),
-  }),
+  ChangesetResult: object(
+    {
+      id: str,
+      state: { const: 'committed' },
+      entries: array(object({ entry: str, revision: num, model_version: num })),
+      accepted_edits: array({ type: 'boolean' }),
+    },
+    ['id', 'state', 'entries'],
+  ),
   Changeset: object(
     {
       ...changesetSummary,
@@ -285,7 +377,14 @@ export const responseSchemas: Schema = {
     ...releaseSummary,
     entries: array(object({ entry: str, revision: num, expected_published_revision: nullableNum })),
   }),
-  ReleasePage: page(object({ ...releaseSummary, entry_count: num })),
+  ReleasePage: page(
+    object({
+      ...releaseSummary,
+      entry_count: num,
+      schedule_status: nullableStr,
+      scheduled_for: nullableStr,
+    }),
+  ),
   Error: object({ error: object({ code: str, message: str, details: {} }, ['code', 'message']) }),
   Schedule: object({
     release_id: str,
@@ -356,7 +455,8 @@ export const responseSchemas: Schema = {
     actor: str,
     created_at: str,
   }),
-  AssetPage: object({ items: array(ref('Asset')), next_cursor: { type: ['string', 'null'] } }),
+  AssetDetails: { allOf: [ref('Asset'), object({ family_id: nullableStr })] },
+  AssetPage: page(ref('AssetDetails')),
   AssetFamilyPage: page(object({ id: str, version: num, asset_count: num })),
   WebhookPage: object({
     items: array(
@@ -440,8 +540,16 @@ const mapping: Record<string, string> = {
   'GET /v1/locales': 'Locales',
   'PUT /v1/locales/{id}': 'Locale',
   'PUT /v1/entries/{id}/locale': 'Translation',
+  'POST /v1/bulk/archive': 'BatchResult',
+  'POST /v1/bulk/unarchive': 'BatchResult',
+  'POST /v1/bulk/unpublish': 'BatchResult',
   'POST /v1/entries/{id}/archive': 'Archived',
   'POST /v1/entries/{id}/unarchive': 'Archived',
+  'PUT /v1/entries/{id}/presence': 'Presence',
+  'GET /v1/discussions': 'DiscussionPage',
+  'GET /v1/entries/{id}/discussions': 'DiscussionPage',
+  'POST /v1/entries/{id}/discussions': 'Discussion',
+  'PATCH /v1/entries/{id}/discussions/{thread}': 'Discussion',
   'GET /v1/entries/{id}/history': 'EntryPage',
   'GET /v1/archives': 'Page',
   'GET /v1/audit': 'Page',
@@ -463,6 +571,7 @@ const mapping: Record<string, string> = {
   'GET /v1/content': 'EntryPage',
   'POST /v1/entries': 'Entry',
   'GET /v1/entries/{id}': 'Entry',
+  'GET /v1/entries/{id}/structure': 'EntryStructure',
   'PUT /v1/entries/{id}': 'Entry',
   'PATCH /v1/entries/{id}': 'Entry',
   'GET /v1/entries/{id}/revisions/{revision}': 'Entry',
@@ -506,7 +615,7 @@ const mapping: Record<string, string> = {
   'GET /v1/releases/{id}/approval': 'Approval',
   'DELETE /v1/releases/{id}/approval': 'Approval',
   'POST /v1/assets': 'Asset',
-  'GET /v1/assets/{id}': 'Asset',
+  'GET /v1/assets/{id}': 'AssetDetails',
   'POST /v1/assets/{id}/finalize': 'Asset',
   'POST /v1/assets/{id}/upload-url': 'UploadURL',
   'GET /v1/assets/{id}/url': 'AssetURL',

@@ -1,0 +1,233 @@
+.writer[popover] {
+  display: block;
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  background: white;
+  color: inherit;
+  border: 1px solid #cbd6d5;
+  border-radius: 12px;
+}
+.writer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+.writer[popover]:popover-open {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(94vw, 880px);
+  height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.writer::backdrop {
+  background: #0c2028ad;
+  backdrop-filter: blur(4px);
+}
+.writer .writeTools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+  background: #f7faf9;
+  border-radius: 12px 12px 0 0;
+}
+.writer .writeBar,
+.writer .linkPanel {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  padding: 6px;
+}
+.writer .writeBar button,
+.writer .slashMenu button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 6px;
+}
+.writer .writeActions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.writer .writeBar button:is(:hover:enabled, [aria-pressed='true']),
+.writer .slashMenu button:is(:hover, [aria-pressed='true']) {
+  background: var(--tint);
+  color: var(--accent);
+}
+.writer .writeBar select,
+.writer .linkPanel :is(input, select, button) {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 13px;
+  min-height: 32px;
+}
+.writer .linkPanel {
+  gap: 6px;
+}
+.writer .linkPanel input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.writer .writeBody {
+  position: relative;
+}
+.writer .ProseMirror {
+  min-height: 144px;
+  outline: 0;
+  padding: 18px 20px;
+  font:
+    16px/1.65 'DM Sans Variable',
+    sans-serif;
+  overflow-wrap: anywhere;
+  scroll-margin: 100px;
+}
+.writer:popover-open .ProseMirror {
+  max-width: 720px;
+  margin: auto;
+  min-height: 72dvh;
+  padding-top: 5vh;
+  font-size: 18px;
+}
+.writer .ProseMirror p {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  counter-reset: ordered;
+}
+.writer .ProseMirror p + p {
+  margin-top: 0.55em;
+}
+.writer .ProseMirror p:is([data-style='h1'], [data-style='h2'], [data-style='h3']) {
+  font-size: 1.8em;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.writer .ProseMirror p[data-style='h2'] {
+  font-size: 1.45em;
+}
+.writer .ProseMirror p[data-style='h3'] {
+  font-size: 1.17em;
+}
+.writer .ProseMirror p[data-style='blockquote'] {
+  padding-left: 1em;
+  border-left: 3px solid var(--accent);
+  font-style: italic;
+  color: var(--sub);
+}
+.writer .ProseMirror p[data-list] {
+  padding-left: 1.5em;
+  position: relative;
+}
+.writer .ProseMirror p[data-list]::before {
+  position: absolute;
+  left: 0;
+  content: '•';
+  color: var(--accent);
+}
+.writer .ProseMirror p[data-list='number'] {
+  counter-reset: none;
+  counter-increment: ordered;
+}
+.writer .ProseMirror p[data-list='number']::before {
+  content: counter(ordered) '.';
+}
+.writer .ProseMirror code {
+  font: 0.9em monospace;
+  background: #eef2f3;
+  border-radius: 3px;
+}
+.writer .richLink {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.writer > small {
+  display: block;
+  padding: 8px 16px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.writer .slashMenu {
+  position: absolute;
+  z-index: 3;
+  background: white;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 30px #1232;
+  width: 190px;
+}
+.writer .slashMenu button {
+  width: 100%;
+  justify-content: start;
+  padding-left: 10px;
+}
+
+.writer .ProseMirror p[data-level='2'] {
+  margin-inline-start: 1em;
+}
+.writer .ProseMirror p[data-level='3'] {
+  margin-inline-start: 2em;
+}
+.writer .ProseMirror p[data-level='4'] {
+  margin-inline-start: 3em;
+}
+.writer .ProseMirror p[data-level='5'] {
+  margin-inline-start: 4em;
+}
+.writer .ProseMirror p[data-level='6'] {
+  margin-inline-start: 5em;
+}
+.writer .ProseMirror .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+.writer
+  .ProseMirror
+  p[data-style='normal']:not([data-list]):only-child:has(> br:only-child)::before {
+  content: 'Start writing…';
+  color: var(--sub);
+  pointer-events: none;
+  position: absolute;
+}
+.writer .richCaret {
+  position: relative;
+  border-left: 2px solid var(--caret);
+  margin-left: -1px;
+  margin-right: -1px;
+  pointer-events: none;
+  user-select: none;
+}
+.writer .richCaret:before {
+  content: attr(data-name);
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 2px 6px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--caret);
+  color: white;
+  font:
+    600 11px/1.25 'DM Sans Variable',
+    sans-serif;
+  border-radius: 4px 4px 4px 0;
+  z-index: 1;
+}

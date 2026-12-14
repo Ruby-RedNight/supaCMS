@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { createBlockRegistry, registeredBlockFields } from '../../packages/client/src/registry.js';
 import type { RouteKit } from '../router.js';
 import { audit, one } from '../content.js';
 import { ApiError } from '../errors.js';
@@ -41,13 +43,73 @@ async function currentModel(tx: Sql, name: string, actor?: Principal) {
   return toModel(row, row, actor);
 }
 
+type Schema = Record<string, any>;
+
+// The stored contract factors common fields outside oneOf to keep nested
+// containers compact. Expand them per variant for discriminated TS unions.
+// Only project exact registry output. Never interpret UI hints as validation.
+function variantTypes(item: Schema) {
+  const kinds = item.properties?.kind?.enum;
+  if (item['x-cms-ui']?.widget !== 'registered-block' || !Array.isArray(kinds)) return;
+  const blocks = [];
+  for (const kind of kinds) {
+    const block = registeredBlockFields(item, kind);
+    if (!block) return;
+    blocks.push(block);
+  }
+  try {
+    if (!isDeepStrictEqual(item, createBlockRegistry(blocks).container().items)) return;
+  } catch {
+    return; // A hand-written schema may use the same widget.
+  }
+  return {
+    oneOf: blocks.map(({ id, fields, required }) => {
+      // A schema default is a UI suggestion. Missing optional values remain valid.
+      const properties: Schema = { _key: { type: 'string' }, kind: { const: id } };
+      for (const [key, field] of Object.entries(fields)) {
+        properties[key] = { ...field };
+        if (!required.includes(key)) delete properties[key].default;
+      }
+      return {
+        type: 'object',
+        additionalProperties: false,
+        properties,
+        required: ['_key', 'kind', ...required],
+      };
+    }),
+  };
+}
+
+function typeSchema(schema: Schema) {
+  // Bound repeated expansion of shared nested containers. Fall back to the
+  // original contract if an unusually large projection exceeds this budget.
+  let remaining = 2000;
+  function visit(node: any): any {
+    if (--remaining < 0 || !node || typeof node !== 'object') return node;
+    const next = { ...node };
+    if (node.properties) {
+      next.properties = Object.fromEntries(
+        Object.entries(node.properties).map(([key, value]) => [key, visit(value)]),
+      );
+    }
+    if (node.items)
+      next.items = visit((node['x-cms-keyed'] && variantTypes(node.items)) || node.items);
+    for (const key of ['oneOf', 'allOf', 'anyOf', 'prefixItems']) {
+      if (Array.isArray(node[key])) next[key] = node[key].map(visit);
+    }
+    return next;
+  }
+  const projected = visit(schema);
+  return remaining < 0 ? schema : projected;
+}
+
 export async function modelTypes(models: { model_id: string; schema: Record<string, any> }[]) {
   const spec: any = {
     openapi: '3.1.0',
     info: { title: 'supaCMS content', version: '1' },
     paths: {},
     components: {
-      schemas: Object.fromEntries(models.map(m => [m.model_id, m.schema])),
+      schemas: Object.fromEntries(models.map(m => [m.model_id, typeSchema(m.schema)])),
     },
   };
   // Loaded on demand: it pulls in the TypeScript compiler, which would slow every cold start.

@@ -34,6 +34,20 @@ export async function authorizeResource(
   param: string | undefined,
   b: Record<string, any>,
 ) {
+  // Free-form discussions may quote any field. Apply this before idempotency replay.
+  if (
+    (path === '/v1/discussions' ||
+      path === '/v1/entries/:id/presence' ||
+      path.startsWith('/v1/entries/:id/discussions')) &&
+    !actor.scopes.includes('admin') &&
+    (!actor.scopes.includes('content:read') || actor.policy?.read_fields)
+  ) {
+    throw new ApiError(
+      403,
+      'discussion_forbidden',
+      'Discussions require full read access to the entry.',
+    );
+  }
   const restricted = Boolean(actor.policy?.own_only && !actor.scopes.includes('admin'));
   if (!actor.models && !restricted) {
     return;
@@ -136,7 +150,7 @@ export async function authorizeResource(
     releaseIds.push(param);
   }
 
-  if (path === '/v1/releases' && Array.isArray(b.entries)) {
+  if ((path === '/v1/releases' || path.startsWith('/v1/bulk/')) && Array.isArray(b.entries)) {
     for (const item of b.entries) {
       if (item && typeof item === 'object' && typeof item.entry === 'string') {
         entryIds.push(item.entry);

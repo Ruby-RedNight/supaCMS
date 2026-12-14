@@ -511,6 +511,9 @@ test('delivery asset URLs require a permitted published reference', async () => 
   assert.equal(families.items.find((family: any) => family.id === 'hero').asset_count, 2);
   const ready = await ok('GET', '/v1/assets?state=ready&mime_prefix=image/');
   assert.ok(ready.items.length >= 3);
+  assert.equal(ready.items.find((a: any) => a.id === 'public-img').family_id, 'hero');
+  assert.equal(ready.items.find((a: any) => a.id === 'private-img').family_id, null);
+  assert.equal((await ok('GET', '/v1/assets/unused-img')).family_id, 'hero');
   assert.ok(ready.items.every((asset: any) => asset.state === 'ready'));
 });
 
@@ -1007,11 +1010,15 @@ test('programmatic CORS origins are validated like CORS_ALLOWED_ORIGINS', () => 
   assert.doesNotThrow(() => createApp(db, { corsAllowedOrigins: [ORIGIN], storage }));
 });
 
-test('GET /ready fails on a database missing v1 model or entry columns', async () => {
+test('GET /ready fails on a database missing discussion, model or entry columns', async () => {
   const isolated = await connect();
   try {
     await migrate(isolated);
     const ready = createApp(isolated, { rateLimit: 0, storage });
+    assert.equal((await ready.request('/ready')).status, 200);
+    await isolated.exec('ALTER TABLE cms.discussion_messages RENAME COLUMN version TO old_version');
+    assert.equal((await ready.request('/ready')).status, 503);
+    await isolated.exec('ALTER TABLE cms.discussion_messages RENAME COLUMN old_version TO version');
     assert.equal((await ready.request('/ready')).status, 200);
     await isolated.exec('ALTER TABLE cms.models RENAME COLUMN kind TO legacy_kind');
     assert.equal((await ready.request('/ready')).status, 503);
@@ -1110,4 +1117,444 @@ test('agent context and environment bundles carry model kind, delivery and metad
     }),
     422,
   );
+});
+
+test('batch lifecycle preserves links, rejects stale revisions and enforces every model grant', async () => {
+  await publishedEntry('batch-ref', 'secret', { title: 'Source' });
+  await publishedEntry('batch-page', 'linked', { title: 'Page', related: 'batch-ref' });
+  const entries = ['batch-ref', 'batch-page'].map(entry => ({
+    entry,
+    expected_published_revision: 1,
+  }));
+  const path = '/v1/bulk/unpublish';
+  const limited = await issueToken(db, 'batch-limited', ['content:publish'], ['linked']);
+  assert.equal(await status('POST', path, { entries }, { token: limited }), 403);
+  assert.equal(await status('POST', path, { entries: [entries[0]] }), 409);
+  assert.equal(
+    await status('POST', path, {
+      entries: [entries[0], { ...entries[1], expected_published_revision: 2 }],
+    }),
+    409,
+  );
+  assert.equal(await status('POST', path, { entries: [entries[0], entries[0]] }), 422);
+  assert.equal(await status('POST', path, { entries: Array(51).fill(entries[0]) }), 422);
+  assert.equal(await status('POST', path, { entries }, { token: writer }), 403);
+  for (const { entry } of entries)
+    assert.equal((await ok('GET', '/v1/entries/' + entry)).published_revision, 1);
+  await ok('POST', path, { entries });
+  const drafts = { entries: entries.map(({ entry }) => ({ entry, expected_revision: 1 })) };
+  await ok('POST', '/v1/bulk/archive', drafts);
+  assert.equal(await status('POST', '/v1/bulk/unarchive', { entries: [drafts.entries[1]] }), 422);
+  await ok('POST', '/v1/bulk/unarchive', drafts);
+  for (const { entry } of entries)
+    assert.equal((await ok('GET', '/v1/entries/' + entry)).status, 'draft');
+});
+
+test('entry discussions keep replies, assignments and versioned resolution outside published content', async () => {
+  await publishedEntry('discussion-a', 'article', { title: 'For review' });
+  await publishedEntry('discussion-b', 'article', { title: 'Elsewhere' });
+  const path = '/v1/entries/discussion-a/discussions';
+  const start = { revision: 1, message: ' Check this headline. ', assignee: 'reviewer' };
+  assert.equal(await status('POST', path, start, { token: reader }), 403);
+  assert.equal(await status('POST', path, { ...start, revision: 99 }), 404);
+  assert.equal(await status('POST', path, { ...start, assignee: 'reader' }), 422);
+  assert.equal(await status('POST', path, { ...start, message: '   ' }), 422);
+  const options = { token: writer, headers: { 'Idempotency-Key': 'test-start-discussion' } };
+  const thread = await ok('POST', path, start, options);
+  assert.deepEqual(await ok('POST', path, start, options), thread);
+  assert.equal(thread.messages[0].message, 'Check this headline.');
+  assert.equal(thread.messages[0].actor, 'writer');
+  const patch = path + '/' + thread.id;
+  const inbox = async () =>
+    (await ok('GET', '/v1/discussions', undefined, { token: reviewer })).items.map(
+      (r: any) => r.id,
+    );
+  assert.deepEqual(await inbox(), [thread.id]);
+  const reply = { expected_version: 1, message: 'Looks good.' };
+  assert.equal(await status('PATCH', patch.replace('discussion-a', 'discussion-b'), reply), 404);
+  const updated = await ok('PATCH', patch, reply, { token: reviewer });
+  assert.equal(updated.messages.length, 2);
+  assert.equal(updated.messages[1].actor, 'reviewer');
+  assert.equal(await status('PATCH', patch, reply), 409);
+  assert.equal(
+    (await ok('PATCH', patch, { expected_version: 2, resolved: true }, { token: writer }))
+      .resolved_by,
+    'writer',
+  );
+  assert.deepEqual(await inbox(), []);
+  assert.equal(await status('PATCH', patch, { expected_version: 3, message: 'Blocked' }), 409);
+  await ok('PATCH', patch, { expected_version: 3, resolved: false, assignee: null });
+  assert.deepEqual(await inbox(), []);
+  const next = await ok('POST', path, { revision: 1, message: 'Second thread' });
+  const firstPage = await ok('GET', path + '?limit=1', undefined, { token: reader });
+  assert.equal(firstPage.items[0].id, next.id);
+  const lastPage = await ok('GET', path + '?limit=1&after=' + firstPage.next_cursor);
+  assert.equal(lastPage.items[0].id, thread.id);
+  assert.equal(lastPage.items[0].resolved_by, null);
+  assert.equal(lastPage.items[0].assignee, null);
+  assert.equal(lastPage.items[0].version, 4);
+  const entry = await ok('GET', '/v1/entries/discussion-a');
+  assert.equal(entry.revision, 1);
+  assert.equal(entry.published_revision, 1);
+  assert.equal(
+    JSON.stringify(
+      await ok('GET', '/v1/content/discussion-a', undefined, { token: null }),
+    ).includes('Check this headline.'),
+    false,
+  );
+});
+
+test('discussion grants constrain all routes, reassignment and idempotency replays', async () => {
+  await ok('POST', '/v1/entries', {
+    model: 'secret',
+    id: 'restricted-topic',
+    data: { title: 'Topic' },
+  });
+  const path = '/v1/entries/restricted-topic/discussions';
+  const limited = await issueToken(
+    db,
+    'discussion-model',
+    ['content:read', 'content:write'],
+    ['article'],
+  );
+  const token = await issueToken(db, 'discussion-owner', ['content:read', 'content:write']);
+  const options = { token, headers: { 'Idempotency-Key': 'assignment-test' } };
+  const body = { message: 'Restricted comment', revision: 1, assignee: 'discussion-owner' };
+  const thread = await ok('POST', path, body, options);
+  for (const policy of [{ own_only: true }, { read_fields: ['title'] }]) {
+    await ok('PUT', '/v1/credentials/discussion-owner/policy', { policy });
+    for (const opts of [options, { token: limited }]) {
+      assert.equal(await status('GET', path, undefined, opts), 403);
+      assert.equal(await status('POST', path, body, opts), 403);
+      assert.equal(
+        await status(
+          'PATCH',
+          path + '/' + thread.id,
+          { expected_version: 1, resolved: true },
+          opts,
+        ),
+        403,
+      );
+    }
+    assert.equal(await status('POST', path, body), 422);
+    const inbox = await req('GET', '/v1/discussions', undefined, options);
+    if (policy.own_only) assert.deepEqual(inbox.body.items, []);
+    else assert.equal(inbox.status, 403);
+  }
+});
+
+test('presence is short-lived, session scoped and restricted to full readers', async () => {
+  await publishedEntry('presence-case', 'article', { title: 'Test' });
+  const path = '/v1/entries/presence-case/presence';
+  const pulse = (session: string, token: string, body = {}) =>
+    ok('PUT', path, { session, ...body }, { token });
+  assert.equal(await status('PUT', path, { session: 'first', field: 'missing' }), 422);
+  assert.equal(await status('PUT', path, { session: 'first' }, { token: null }), 401);
+  const restricted = await issueToken(db, 'presence-limited', ['content:read']);
+  await ok('PUT', '/v1/credentials/presence-limited/policy', {
+    policy: { read_fields: ['title'] },
+  });
+  assert.equal(await status('PUT', path, { session: 'first' }, { token: restricted }), 403);
+  const modelLimited = await issueToken(db, 'presence-model', ['content:read'], ['secret']);
+  assert.equal(await status('PUT', path, { session: 'first' }, { token: modelLimited }), 403);
+  assert.deepEqual((await pulse('first', writer, { field: 'title' })).viewers, []);
+  assert.deepEqual((await pulse('first', reader)).viewers, [{ actor: 'writer', field: 'title' }]);
+  await pulse('first', reader, { leave: true });
+  assert.deepEqual((await pulse('second', writer)).viewers, [{ actor: 'writer', field: 'title' }]);
+  await db.query(
+    "UPDATE cms.entry_presence SET expires_at=now()-interval '1 second' WHERE entry_id='presence-case'",
+  );
+  assert.deepEqual((await pulse('third', writer)).viewers, []);
+  assert.equal((await ok('GET', '/v1/entries/presence-case')).revision, 1);
+});
+
+test('field discussions validate the saved schema and update open counts', async () => {
+  await publishedEntry('field-notes-case', 'article', { title: 'Test' });
+  const path = '/v1/entries/field-notes-case/discussions';
+  const body = { revision: 1, message: 'Fix tone', field: 'title' };
+  const pulse = () => ok('PUT', '/v1/entries/field-notes-case/presence', { session: 'tab' });
+  assert.equal(await status('POST', path, { ...body, field: 'missing' }), 422);
+  const t = await ok('POST', path, body);
+  assert.equal(t.field, 'title');
+  await ok('POST', path, { ...body, field: 'body' });
+  assert.deepEqual(
+    (await ok('GET', path + '?field=title')).items.map((r: any) => r.id),
+    [t.id],
+  );
+  const before = await pulse();
+  assert.deepEqual(before.threads, [
+    { field: 'body', open: 1 },
+    { field: 'title', open: 1 },
+  ]);
+  await ok('PATCH', path + '/' + t.id, { resolved: true, expected_version: 1 });
+  const after = await pulse();
+  assert.notEqual(before.version, after.version);
+  assert.deepEqual(after.threads, [{ field: 'body', open: 1 }]);
+});
+
+test('container discovery respects field access and keyed paths work for a harness', async () => {
+  const { blockContainer } = await import('../src/sdk.js');
+  const properties = {
+    'cards/list': blockContainer({
+      allow: [],
+      children: { minItems: 1, maxItems: 2, allow: ['quote'] },
+    }),
+    privateNotes: blockContainer({ allow: ['text'] }),
+  };
+  await ok('POST', '/v1/models', { id: 'container-test', schema: { type: 'object', properties } });
+  const limited = await ok('POST', '/v1/credentials', {
+    id: 'container-reader',
+    scopes: ['content:read'],
+  });
+  await ok('PUT', '/v1/credentials/container-reader/policy', {
+    policy: { read_fields: ['cards/list'] },
+  });
+  const context = await ok('GET', '/v1/agent/context', undefined, { token: limited.token });
+  const found = context.models.find((m: any) => m.id === 'container-test');
+  assert.deepEqual(
+    found.containers.map((c: any) => c.path),
+    ['/cards~1list', '/cards~1list/@{key}/children'],
+  );
+  assert.equal(found.containers[1].minItems, 1);
+  const quote = { _key: 'first', kind: 'quote', text: 'One' };
+  await ok('POST', '/v1/entries', {
+    id: 'nested-cards',
+    model: 'container-test',
+    data: { 'cards/list': [{ _key: 'group1', kind: 'group', text: 'Notes', children: [quote] }] },
+  });
+  const path = '/cards~1list/@group1/children';
+  const patch = (op: object) =>
+    req('PATCH', '/v1/entries/nested-cards', { expected_revision: 1, operations: [op] });
+  assert.equal((await patch({ op: 'set', path, value: [] })).status, 422);
+  assert.equal(
+    (await patch({ op: 'insert', path, value: { _key: 'second', kind: 'text', text: 'Bad' } }))
+      .status,
+    422,
+  );
+  const saved = await patch({
+    op: 'insert',
+    path,
+    before: 'first',
+    value: { ...quote, _key: 'second' },
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(
+    saved.body.data['cards/list'][0].children.map((b: any) => b._key),
+    ['second', 'first'],
+  );
+});
+
+test('entry structure resolves actual variants, grants and revision-checked proposals', async () => {
+  const { createBlockRegistry, defineBlock, blockContainer } = await import('../src/sdk.js');
+  const narrow = blockContainer({ allow: ['quote'], maxItems: 1 });
+  const wide = blockContainer({ allow: ['text', 'heading'] });
+  const registry = createBlockRegistry([
+    defineBlock({
+      id: 'sidebar',
+      name: 'Sidebar',
+      fields: { column: narrow, heading: { type: 'string' } },
+      required: ['heading'],
+    }),
+    defineBlock({ id: 'body', name: 'Body', fields: { column: wide }, required: ['column'] }),
+    defineBlock({ id: 'rule', name: 'Separator', fields: {} }),
+  ]);
+  const layout = registry.container({ region: 'story' });
+  const schema = { type: 'object', properties: { layout, hidden: wide } };
+  await ok('POST', '/v1/models', { id: 'structured-story', schema });
+  await ok('POST', '/v1/entries', {
+    id: 'draft-tree',
+    model: 'structured-story',
+    data: {
+      layout: [
+        { _key: 'a', kind: 'sidebar', heading: 'Intro' },
+        { _key: 'b', kind: 'body', column: [{ _key: 'x', kind: 'text', text: 'Original' }] },
+        { _key: 'c', kind: 'rule' },
+      ],
+      hidden: [{ _key: 'private-row', kind: 'text', text: 'Hidden' }],
+    },
+  });
+  await ok('POST', '/v1/models/structured-story/versions', {
+    expected_version: 1,
+    schema: { ...schema, properties: { ...schema.properties, footer: narrow } },
+  });
+  const limited = await ok('POST', '/v1/credentials', {
+    id: 'tree-author',
+    scopes: ['content:read', 'content:write'],
+    models: ['structured-story'],
+  });
+  const opts = { token: limited.token };
+  await ok('PUT', '/v1/credentials/tree-author/policy', {
+    policy: { read_fields: ['layout', 'footer'], write_fields: ['layout'] },
+  });
+  const path = '/v1/entries/draft-tree/structure';
+  assert.equal(await status('GET', path, undefined, { token: null }), 401);
+  const tree = await ok('GET', path, undefined, opts);
+  assert.doesNotMatch(JSON.stringify(tree), /hidden|private-row/);
+  assert.equal(tree.model_version, 1);
+  assert.equal(tree.current_model_version, 2);
+  assert.equal(tree.revision, 1);
+  const lookup = (p: string) => tree.containers.find((c: any) => c.path === p);
+  assert.equal(tree.containers.length, 4);
+  assert.equal(lookup('/footer').writable, false);
+  assert.equal(lookup('/footer').add_op, null);
+  assert.deepEqual(
+    lookup('/layout').blocks.map((b: any) => b.key),
+    ['a', 'b', 'c'],
+  );
+  const sidebar = lookup('/layout/@a/column');
+  assert.equal(sidebar.present, false);
+  assert.equal(sidebar.add_op, 'set');
+  assert.deepEqual(sidebar.block_types, ['quote']);
+  assert.deepEqual(tree.templates[sidebar.template].parent_kinds, ['sidebar']);
+  const body = lookup('/layout/@b/column');
+  assert.deepEqual(body.block_types, ['text', 'heading']);
+  assert.equal(body.add_op, 'insert');
+  assert.equal(body.blocks[0].path, '/layout/@b/column/@x');
+  const definitions = tree.templates[lookup('/layout').template].definitions;
+  assert.deepEqual(definitions[0].required, ['heading']);
+  assert.equal(definitions[0].fields.heading.type, 'string');
+  assert.equal(definitions[0].fields.column.maxItems, 1);
+  const context = await ok('GET', '/v1/agent/context', undefined, opts);
+  assert.deepEqual(context.models[0].containers, tree.templates);
+  const operations = [
+    {
+      op: sidebar.add_op,
+      path: sidebar.path,
+      value: [{ _key: 'q', kind: 'quote', text: 'An aside' }],
+    },
+    {
+      op: body.add_op,
+      path: body.path,
+      before: body.blocks[0].key,
+      value: { _key: 't', kind: 'heading', text: 'Title' },
+    },
+    { op: 'set', path: body.blocks[0].path + '/text', value: 'Revised' },
+  ];
+  const proposal = await ok(
+    'POST',
+    '/v1/changesets',
+    { operations: [{ ...tree.proposal, operations }] },
+    opts,
+  );
+  const review = await ok('GET', '/v1/changesets/' + proposal.id + '/review', undefined, opts);
+  assert.equal(review.valid, true);
+  assert.equal((await ok('GET', path, undefined, opts)).revision, 1);
+  await ok('POST', '/v1/changesets/' + proposal.id + '/commit', {}, opts);
+  const updated = await ok('GET', path, undefined, opts);
+  assert.equal(updated.revision, 2);
+  assert.equal(updated.containers.find((c: any) => c.path === sidebar.path).add_op, null);
+  assert.equal(
+    await status(
+      'PATCH',
+      '/v1/entries/draft-tree',
+      { expected_revision: tree.revision, operations },
+      opts,
+    ),
+    409,
+  );
+  const asReader = await ok('GET', path, undefined, { token: reader });
+  assert.ok(asReader.containers.every((c: any) => !c.writable && c.add_op === null));
+  await ok('PUT', '/v1/credentials/tree-author/policy', { policy: { own_only: true } });
+  assert.equal(await status('GET', path, undefined, opts), 403);
+});
+
+test('selective approval is complete, revision checked, atomic and replayable', async () => {
+  const id = 'visual-article';
+  await publishedEntry(id, 'article', { title: 'Old', body: 'Keep' });
+  const proposeReview = async () => {
+    const proposal = await ok('POST', '/v1/changesets', {
+      operations: [
+        { action: 'entry.replace', entry: id, expected_revision: 1, data: { title: 'New' } },
+        {
+          action: 'entry.create',
+          entry: 'visual-extra',
+          model: 'article',
+          data: { title: 'New sibling' },
+        },
+      ],
+    });
+    return '/v1/changesets/' + proposal.id;
+  };
+  const path = await proposeReview(),
+    stale = await proposeReview();
+  const review = await ok('GET', path + '/review');
+  assert.deepEqual(
+    review.edits.map((e: any) => [e.kind, e.path]),
+    [
+      ['remove', '/body'],
+      ['replace', '/title'],
+      ['create', ''],
+    ],
+  );
+  for (const accepted_edits of [
+    null,
+    [true],
+    [true, 'false', true],
+    [false, false, false],
+    [true, true, true, true],
+  ]) {
+    assert.equal(await status('POST', path + '/commit', { accepted_edits }), 422);
+  }
+  const choices = { accepted_edits: [false, true, false] };
+  assert.equal(await status('POST', path + '/commit', choices, { token: reader }), 403);
+  const result = await ok('POST', path + '/commit', choices, { token: writer });
+  assert.deepEqual(result.accepted_edits, choices.accepted_edits);
+  assert.deepEqual(
+    result.entries.map((e: any) => e.entry),
+    [id],
+  );
+  assert.deepEqual(await ok('POST', path + '/commit', choices), result);
+  assert.equal(await status('POST', path + '/commit', { accepted_edits: [true, true, true] }), 409);
+  assert.equal(
+    await status('POST', stale + '/commit', { accepted_edits: [false, true, true] }),
+    409,
+  );
+  assert.equal(await status('GET', '/v1/entries/visual-extra'), 404);
+  const draft = await ok('GET', '/v1/entries/' + id);
+  assert.deepEqual(draft.data, { title: 'New', body: 'Keep' });
+  assert.equal(draft.revision, 2);
+  assert.equal(draft.published_revision, 1);
+  assert.equal((await ok('GET', '/v1/content/' + id)).data.title, 'Old');
+  assert.deepEqual((await ok('GET', path + '/review')).receipt, result);
+});
+
+test('partial approvals cannot violate container limits', async () => {
+  const id = 'review-capacity';
+  await ok('POST', '/v1/models', {
+    id,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        cards: {
+          type: 'array',
+          maxItems: 1,
+          items: {
+            type: 'object',
+            properties: { _key: { type: 'string' } },
+            required: ['_key'],
+            additionalProperties: false,
+          },
+        },
+      },
+    },
+  });
+  await ok('POST', '/v1/entries', { id, model: id, data: { cards: [{ _key: 'old' }] } });
+  const proposal = await ok('POST', '/v1/changesets', {
+    operations: [
+      {
+        action: 'entry.replace',
+        entry: id,
+        expected_revision: 1,
+        data: { cards: [{ _key: 'new' }] },
+      },
+    ],
+  });
+  const path = '/v1/changesets/' + proposal.id;
+  assert.equal((await ok('GET', path + '/review')).valid, true);
+  assert.equal(await status('POST', path + '/commit', { accepted_edits: [false, true] }), 422);
+  assert.equal((await ok('GET', path)).state, 'proposed');
+  assert.equal((await ok('GET', '/v1/entries/' + id)).revision, 1);
+  await ok('POST', path + '/commit', { accepted_edits: [true, true] });
+  assert.deepEqual((await ok('GET', '/v1/entries/' + id)).data.cards, [{ _key: 'new' }]);
 });

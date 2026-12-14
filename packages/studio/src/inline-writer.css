@@ -1,0 +1,43 @@
+.inlineWriting {
+  min-width: 0;
+  white-space: normal;
+  font:
+    14px/1.45 'DM Sans Variable',
+    sans-serif;
+  color: #173831;
+}
+.inlineWriting .writer[popover] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.inlineWriting .writeTools {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 2px 6px #13382b0a;
+  top: 6px;
+}
+.inlineWriting .writer .ProseMirror {
+  padding: 10px 0;
+  min-height: 4em;
+  font:
+    19px/1.7 Georgia,
+    serif;
+}
+.inlineWriting .writer > small {
+  padding: 0 0 6px;
+}
+.inlineCopy:empty::before {
+  content: 'Write formatted text…';
+  color: var(--sub);
+}
+.inlineDone {
+  margin: 6px 0 12px;
+}
+.siteDemo .siteLayout {
+  margin: 40px auto;
+  max-width: 935px;
+}
+.siteDemo .copy [data-cms-field='/sections'] {
+  margin-block: 32px;
+}

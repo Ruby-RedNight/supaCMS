@@ -1,5 +1,7 @@
 # Agent-first Supabase CMS roadmap
 
+> Historical planning and verification notes. For 1.1.0, see the [current capabilities](CAPABILITIES.md), [release notes](../CHANGELOG.md) and [Studio walkthrough](STUDIO.md).
+
 Created September 18, 2026. Status: first local implementation slice completed; see [baseline and evidence](AGENT-BASELINE.md). Broader milestone gates remain open.
 
 ## Product objective

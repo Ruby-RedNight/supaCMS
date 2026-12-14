@@ -59,7 +59,7 @@ try{
   return ()=>errors;
  }
  const errors=await open(admin);
- assert.equal((await client!.listTools()).tools.length,26);
+ assert.equal((await client!.listTools()).tools.length,27);
  assert.notEqual((await client!.callTool({name:'discover_cms_tools',arguments:{group:'modeling'}})).isError,true);
  assert.ok((await client!.listTools()).tools.some(t=>t.name==='create_model'));
  const model=await client!.callTool({name:'create_model',arguments:{body:{id:'package_article',schema:{type:'object',properties:{title:{type:'string'}},required:['title']}},idempotency_key:'package-model'}});

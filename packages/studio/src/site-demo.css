@@ -1,0 +1,258 @@
+.siteDemo {
+  min-height: 100dvh;
+  padding: 0 clamp(18px, 5vw, 85px) 260px;
+  background: #f9f8f4;
+  color: #173831;
+}
+.siteDemo .siteLead {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  align-items: center;
+  gap: 5vw;
+  margin: clamp(24px, 4vw, 72px) auto;
+  max-width: 1420px;
+}
+.siteDemo h1 {
+  display: block;
+  overflow: visible;
+  font:
+    normal clamp(44px, 5.3vw, 92px)/1.01 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  margin: 22px 0;
+  color: inherit;
+}
+.siteDemo .printTitle strong {
+  padding-right: 8px;
+}
+.siteDemo .printTitle p {
+  font:
+    italic clamp(20px, 1.7vw, 32px)/1.45 Georgia,
+    serif;
+  color: #50665d;
+}
+.siteDemo .siteCover {
+  aspect-ratio: 1.45;
+  display: flex;
+}
+.siteDemo .siteCover svg,
+.siteDemo .siteCover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.siteDemo .copy {
+  font:
+    20px/1.75 Georgia,
+    serif;
+  max-width: 675px;
+  margin: auto;
+  white-space: pre-wrap;
+}
+.siteDemo [data-cms-field] {
+  outline-offset: 5px;
+  overflow-wrap: anywhere;
+  scroll-margin-bottom: 275px;
+}
+@media (max-width: 750px) {
+  .siteDemo .siteLead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .siteDemo {
+    padding-bottom: 350px;
+  }
+}
+.siteDemo .siteLayout[data-supacms-edit='component'] {
+  outline: none !important;
+  background: none;
+  cursor: default;
+}
+.siteDemo .siteLayout[data-supacms-edit='component']::after {
+  display: none;
+}
+.siteSection {
+  position: relative;
+}
+.editSiteSection {
+  display: none;
+}
+[data-supacms-edit='component'] .editSiteSection {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  align-items: start;
+  justify-content: end;
+  padding: 0;
+  border: 1px dashed #1b9c7866;
+  color: #075643;
+  border-radius: 0;
+  background: none;
+}
+[data-supacms-edit='component'] .editSiteSection:is(:hover, :focus-visible) {
+  outline: 2px solid var(--accent);
+  background: #19856b08;
+}
+.editSiteSection span {
+  background: #edfff7;
+  border: 1px solid #91ccb4;
+  padding: 4px 10px;
+  font: 600 12px system-ui;
+  border-radius: 0 0 0 8px;
+}
+.sectionEditing {
+  outline: 2px solid var(--accent);
+}
+.sectionEditing form {
+  background: white;
+  padding: 18px clamp(14px, 3vw, 30px);
+  border-top: 1px solid var(--line);
+  color: #203730;
+  scroll-margin-block: 28px;
+}
+.sectionEditing .sliceControls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.sectionEditing .sliceControls :is(label, input, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+.sectionEditing .sliceControls label {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+}
+.sectionEditing .sliceControls textarea {
+  resize: vertical;
+}
+.sectionScope,
+.sectionSave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sectionScope {
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.sectionScope button {
+  margin-left: auto;
+}
+.sectionEditing form p {
+  color: var(--sub);
+  margin: 6px 0 16px;
+}
+.sectionSave {
+  justify-content: end;
+  margin-top: 12px;
+}
+.sectionNotice {
+  position: fixed;
+  top: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #8fcab1;
+  background: #e6fff3;
+  padding: 9px 16px;
+  border-radius: 10px;
+  z-index: 5;
+  pointer-events: none;
+}
+@media (max-width: 620px) {
+  .sectionEditing .sliceControls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sectionScope button {
+    margin-left: 0;
+  }
+}
+.siteDemo .siteAddBlock {
+  display: none;
+}
+.siteDemo [data-supacms-edit='component'] .siteAddBlock {
+  display: flex;
+  width: 100%;
+  margin-block: 1em;
+  background: transparent;
+  border: 1px dashed #5d9a89;
+  color: #17604d;
+  font: 600 14px system-ui;
+  padding: 10px;
+}
+.siteDemo [data-supacms-edit='component'] .siteAddBlock:hover {
+  background: #e6f3ef;
+}
+.siteBlocks[data-supacms-edit='component']::after {
+  display: none;
+}
+.siteBlocks[data-supacms-edit='component'] {
+  outline: none !important;
+}
+.siteBlocks[data-supacms-edit='component']:not([data-supacms-active]) > .contentBlock {
+  outline: 1px dashed #5d9a8999;
+  outline-offset: 4px;
+  cursor: pointer;
+}
+.siteBlocks[data-supacms-edit='component']:not([data-supacms-active]) > .contentBlock:hover {
+  outline: 2px solid var(--accent);
+}
+.siteBlockEditor {
+  font:
+    14px/1.5 'DM Sans Variable',
+    system-ui;
+  white-space: normal;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: default;
+}
+.siteBlockEditor .contentBlock {
+  margin: 12px;
+  font:
+    20px/1.75 Georgia,
+    serif;
+}
+.siteBlockEditor .contentBlock.heading {
+  font-size: 28px;
+  font-weight: bold;
+}
+.siteBlockEditor .contentBlock.quote {
+  font-style: italic;
+}
+.siteBlockEditor .contentBlock:empty {
+  display: none;
+}
+.siteBlockEditor .blockProperty :is(input, textarea, select) {
+  width: 100%;
+}
+.siteBlockEditor .structuredRow,
+.siteBlockEditor .blockChooser {
+  scroll-margin-block: 80px;
+}
+.siteLayout .blockChooser .sliceKinds {
+  grid-column: 1/-1;
+}
+.siteBlockEditor .blockAdd[aria-expanded='true'] {
+  display: none;
+}
+.siteBlockEditor .blockChooser {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.siteBlockEditor:has(.blockChooser):not(:has(.structuredRow)) .sectionSave {
+  display: none;
+}
+.siteBlocks[data-supacms-edit='component'][data-supacms-active] {
+  outline: none !important;
+}
+@media (max-width: 580px) {
+  .siteBlockEditor .blockChooser {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .siteBlockEditor .blockChooser > button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}

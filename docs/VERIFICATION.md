@@ -1,5 +1,7 @@
 # Release-preparation verification
 
+> Historical planning and verification notes. For 1.1.0, see the [current capabilities](CAPABILITIES.md), [release notes](../CHANGELOG.md) and [Studio walkthrough](STUDIO.md).
+
 September 14, 2026. Candidate: 0.1.0, unreleased developer preview. These results concern local source/release preparation, not hosted certification. The current artifact hashes are in `dist/release/SHA256SUMS` after rebuilding.
 
 | Check | Result |

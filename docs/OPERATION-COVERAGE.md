@@ -2,7 +2,7 @@
 
 Regenerate with `npm run capabilities:generate`; verify drift with `npm run capabilities:check`. Generated from OpenAPI and the actual connected MCP catalogs. Every row is available through HTTP, the generated SDK path surface, and full MCP. Scope is the declared minimum; model grants, ownership, field policies, preview scope and independent approval still apply. Generic tool visibility does not confer authority. Workflow validation, tests and remaining gaps are in [the baseline](AGENT-BASELINE.md).
 
-106 HTTP operations; 108 full MCP tools and 26 editorial tools with no models. Full MCP additionally generates one `create_content_<model>` tool per authorized model. MCP tools without an `idempotency_key` get a fresh key per call; supply one to make retries deterministic. The same catalog is served over stdio (`@supacms/mcp`) and stateless Streamable HTTP at `/mcp?profile=editorial|full`, where discovery returns full tool definitions to call directly. Both profiles include `refresh_cms_schema` and `discover_cms_tools`, MCP-only discovery operations. Editorial agents can load any group without restarting; selecting another replaces the extra group while preserving base tools. This inventory proves surface coverage, not successful agent completion.
+115 HTTP operations; 117 full MCP tools and 27 editorial tools with no models. Full MCP additionally generates one `create_content_<model>` tool per authorized model. MCP tools without an `idempotency_key` get a fresh key per call; supply one to make retries deterministic. The same catalog is served over stdio (`@supacms/mcp`) and stateless Streamable HTTP at `/mcp?profile=editorial|full`, where discovery returns full tool definitions to call directly. Both profiles include `refresh_cms_schema` and `discover_cms_tools`, MCP-only discovery operations. Editorial agents can load any group without restarting; selecting another replaces the extra group while preserving base tools. This inventory proves surface coverage, not successful agent completion.
 
 | Workflow | HTTP / SDK path | Full MCP tool | Authority | Idempotency key | Editorial |
 | --- | --- | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ Regenerate with `npm run capabilities:generate`; verify drift with `npm run capa
 | editing | `GET /v1/entries/{id}` | `get_entry` | content:read | — | base |
 | editing | `PUT /v1/entries/{id}` | `replace_entry` | content:write | HTTP required; MCP optional | load group |
 | editing | `PATCH /v1/entries/{id}` | `patch_entry` | content:write | HTTP required; MCP optional | load group |
+| editing | `GET /v1/entries/{id}/structure` | `get_entry_structure` | content:read | — | base |
 | editing | `GET /v1/entries/{id}/revisions/{revision}` | `get_entry_revision` | content:read | — | load group |
 | editing | `GET /v1/entries/{id}/diff` | `diff_entry` | content:read | — | load group |
 | editing | `POST /v1/entries/{id}/restore` | `restore_entry` | content:write | HTTP required; MCP optional | load group |
@@ -70,8 +71,16 @@ Regenerate with `npm run capabilities:generate`; verify drift with `npm run capa
 | localization | `GET /v1/locales` | `list_locales` | content:read | — | load group |
 | localization | `PUT /v1/locales/{id}` | `set_locale` | admin | HTTP required; MCP optional | load group |
 | localization | `PUT /v1/entries/{id}/locale` | `set_entry_locale` | content:write | HTTP required; MCP optional | load group |
+| editing | `POST /v1/bulk/archive` | `archive_entries` | content:write | HTTP required; MCP optional | load group |
+| editing | `POST /v1/bulk/unarchive` | `unarchive_entries` | content:write | HTTP required; MCP optional | load group |
+| publication | `POST /v1/bulk/unpublish` | `unpublish_entries` | content:publish | HTTP required; MCP optional | load group |
 | editing | `POST /v1/entries/{id}/archive` | `archive_entry` | content:write | HTTP required; MCP optional | load group |
 | editing | `POST /v1/entries/{id}/unarchive` | `unarchive_entry` | content:write | HTTP required; MCP optional | load group |
+| editing | `PUT /v1/entries/{id}/presence` | `update_entry_presence` | content:read | — | load group |
+| editing | `GET /v1/discussions` | `list_my_discussions` | content:read | — | load group |
+| editing | `GET /v1/entries/{id}/discussions` | `list_entry_discussions` | content:read | — | load group |
+| editing | `POST /v1/entries/{id}/discussions` | `start_entry_discussion` | content:write|content:approve | HTTP required; MCP optional | load group |
+| editing | `PATCH /v1/entries/{id}/discussions/{thread}` | `update_entry_discussion` | content:write|content:approve | HTTP required; MCP optional | load group |
 | editing | `GET /v1/entries/{id}/history` | `list_entry_history` | content:read | — | load group |
 | editing | `GET /v1/archives` | `list_archives` | content:read | — | load group |
 | operations | `GET /v1/audit` | `list_audit` | admin | — | load group |

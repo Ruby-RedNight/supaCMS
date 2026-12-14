@@ -1,3 +1,4 @@
+export { createSiteFormHandler } from './form-handler.js';
 import { SupaCMS, CMSApiError } from './sdk.js';
 
 /** Framework-neutral server adapter. Mount enter on GET and exit on POST. */
