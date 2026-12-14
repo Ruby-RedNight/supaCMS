@@ -17,7 +17,7 @@ v1.0 adds per-model delivery policies (`public`, `authenticated` via Supabase Au
 - [Launch plan and remaining gates](docs/LAUNCH.md)
 - [Prepare and verify a release](docs/RELEASING.md)
 
-`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). Version 1.0.0 is not yet published to npm or deployed as a hosted service. The local Astro workshop is not a public administrative UI.
+`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). Version 1.0.1 is not yet published to npm or deployed as a hosted service. The local Astro workshop is not a public administrative UI.
 
 ## Local development
 
@@ -334,7 +334,7 @@ const publicPage = await cms.request('get', '/v1/content/{id}', {
 
 Public reads omit the management token with `token: null`; preview reads provide their preview token. Dynamic content fields use the model’s JSON Schema at runtime. `CMSApiError` includes `status`, `code`, and `details`. Requests have a 30-second default timeout and reject redirects; pass an `AbortSignal` to override. Retries are explicit: reuse the same idempotency key and identical body after a transport interruption.
 
-Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-1.0.0.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
+Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-1.0.1.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
 
 MCP tools are generated from the same OpenAPI contract, each under a stable semantic name defined in `src/mcp-groups.ts` (for example `propose_changeset`, `review_changeset`, `commit_changeset`, `publish_release`). `create_entry` accepts `body` and an optional `idempotency_key`; `get_entry` accepts `path: { id }`. When `idempotency_key` is omitted the MCP server generates a fresh key per call; pass your own to make a retry return the original result instead of writing twice. Tools expose required scopes and read/write annotations, validate their arguments, and return structured API errors. Every call goes through the HTTP API’s authorization and transaction rules. The MCP process never connects directly to Postgres or receives a Supabase service-role key. Preview-reading tools require an explicit `preview_token`.
 
@@ -387,4 +387,4 @@ npm run sdk:check
 npm run sdk:pack
 ```
 
-The archive is written to `dist/supacms-client-1.0.0.tgz`. It is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.
+The archive is written to `dist/supacms-client-1.0.1.tgz`. It is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.

@@ -16,8 +16,8 @@ npm run release:verify
 ## Candidate contents
 
 - `supacms-source.tar.gz`: API, migrations, runtime-role SQL, SDK source, tests, docs, skills and local examples.
-- `supacms-client-1.0.0.tgz`: installable SDK with framework adapters.
-- `supacms-mcp-1.0.0.tgz`: installable MCP stdio launcher (`npm run mcp:pack`).
+- `supacms-client-1.0.1.tgz`: installable SDK with framework adapters.
+- `supacms-mcp-1.0.1.tgz`: installable MCP stdio launcher (`npm run mcp:pack`).
 - `supacms-agent-kit.tar.gz`: complete portable skill folders and recipes.
 - `openapi.json`, `release-manifest.json`, `SHA256SUMS`.
 

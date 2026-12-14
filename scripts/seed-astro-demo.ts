@@ -1,6 +1,8 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {SupaCMS} from '../src/sdk.js';
+import {discoverLocalSupabase} from './init-supabase.js';
 const token=(await readFile('.dogfood-admin','utf8')).trim(),cms=new SupaCMS('http://127.0.0.1:4310',token);
 const write=(path:string,body:any,method='post')=>cms.raw(method,path,{body,idempotencyKey:randomUUID()});
 const exists=async(path:string)=>{try{return await cms.raw('get',path);}catch(e:any){if(e.status!==404)throw e;return null;}};
@@ -36,15 +38,56 @@ for(const [id,locale,title] of [['fn-language-en','en','Content travels well'],[
 if(pending.length){const id='fn-seed-'+Date.now().toString(36);await editor.raw('post','/v1/releases',{body:{id,entries:pending},idempotencyKey:randomUUID()});await reviewer.raw('post','/v1/releases/{id}/approve',{path:{id},body:{},idempotencyKey:randomUUID()});await editor.raw('post','/v1/releases/{id}/publish',{path:{id},body:{},idempotencyKey:randomUUID()});}
 if(!(await cms.raw('get','/v1/preview-targets')).items.some((t:any)=>t.id==='fieldnotes-astro'))await write('/v1/preview-targets',{id:'fieldnotes-astro',url:'http://127.0.0.1:4321/api/preview/enter'});
 console.log(`Astro Fieldnotes ready on real Supa CMS. Published ${pending.length} new records; existing records preserved.`);
-// Provision a local Auth user once; credentials stay in the ignored server-only file.
-if(!credentials.auth){
- process.loadEnvFile('.dogfood.env');
+// v1.0: a public singleton and an authenticated-only model, managed with the admin credential.
+const v1Models=[
+ {id:'fn-settings',kind:'singleton',title:'Fieldnotes settings',description:'Site-wide labels for the Fieldnotes journal.',delivery:'public',ui:{title_field:'label'},schema:{type:'object',properties:{label:{...str,minLength:1,maxLength:60},edition:{...str,maxLength:20}},required:['label']}},
+ {id:'fn-member',title:'Member note',description:'Notes delivered only to signed-in Supabase Auth users.',delivery:'authenticated',ui:{title_field:'title'},schema:{type:'object',properties:{title:{...str,minLength:1,maxLength:120},body:str},required:['title','body']}},
+];
+for(const model of v1Models)if(!current.some((m:any)=>m.id===model.id))await write('/v1/models',model);
+const v1Pending:any[]=[];
+for(const [id,model,data] of [['fn-settings','fn-settings',{label:'FIELDNOTES',edition:'v1.0'}],['fn-member-note','fn-member',{title:'For members only',body:'This note is delivered only to callers with a Supabase Auth session. Anonymous requests receive 401.'}]] as const){
+ const existing=await exists('/v1/entries/'+id)??(await write('/v1/entries',{...(model==='fn-settings'?{}:{id}),model,data}));
+ if(existing.published_revision===null)v1Pending.push({entry:existing.id,revision:existing.revision,expected_published_revision:null});
+}
+if(v1Pending.length){
+ const id='fn-seed-v1-'+Date.now().toString(36);await write('/v1/releases',{id,entries:v1Pending});
+ // Approval must come from a different identity than the release author, still active at publish.
+ const approver=(await cms.raw('get','/v1/policy')).require_approval?await cms.raw('post','/v1/credentials',{body:{id:'fn-v1-approver-'+Date.now().toString(36),scopes:['content:read','content:approve'],models:['fn-settings','fn-member']},idempotencyKey:randomUUID()}):null;
+ try{
+  if(approver)await new SupaCMS('http://127.0.0.1:4310',approver.token).raw('post','/v1/releases/{id}/approve',{path:{id},body:{},idempotencyKey:randomUUID()});
+  await cms.raw('post','/v1/releases/{id}/publish',{path:{id},body:{},idempotencyKey:randomUUID()});
+ }finally{if(approver)await cms.raw('delete','/v1/credentials/{id}',{path:{id:approver.id},idempotencyKey:randomUUID()});}
+ console.log(`Published ${v1Pending.length} v1.0 records (fn-settings singleton, fn-member-note).`);
+}
+
+async function supabaseEnv(){
+ if(existsSync('.dogfood.env')){process.loadEnvFile('.dogfood.env');return {url:process.env.SUPABASE_URL,anon:process.env.SUPABASE_ANON_KEY,service:process.env.SUPABASE_SERVICE_ROLE_KEY};}
+ const status=await discoverLocalSupabase();
+ return status?{url:status.API_URL,anon:status.ANON_KEY||status.PUBLISHABLE_KEY,service:status.SERVICE_ROLE_KEY||status.SECRET_KEY}:null;
+}
+async function createAuthUser(prefix:string,env:{url:string;anon:string;service:string}){
  const {createClient}=await import('@supabase/supabase-js');
- const auth=createClient(process.env.SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- const email='fieldnotes-'+Date.now().toString(36)+'@local.test',password=randomUUID()+randomUUID();
+ const auth=createClient(env.url,env.service,{auth:{persistSession:false,autoRefreshToken:false}});
+ const email=prefix+'-'+Date.now().toString(36)+'@local.test',password=randomUUID()+randomUUID();
  const {data,error}=await auth.auth.admin.createUser({email,password,email_confirm:true});if(error||!data.user)throw Error('Local demo Auth provisioning failed');
- await write('/v1/identities',{id:'fn-auth-'+Date.now().toString(36),subject:data.user.id,scopes:['content:read'],models});
- credentials.auth={email,password,url:process.env.SUPABASE_URL,key:process.env.SUPABASE_ANON_KEY};
- await writeFile('examples/fieldnotes/.credentials.json',JSON.stringify(credentials),{mode:0o600});
- console.log('Local Supabase Auth demo identity mapped to read-only Fieldnotes access.');
+ return {user:data.user,config:{email,password,url:env.url,key:env.anon}};
+}
+// Provision local Auth users once; credentials stay in the ignored server-only file.
+if(!credentials.auth||!credentials.member){
+ const env=await supabaseEnv();
+ if(!env?.url||!env.anon||!env.service)console.log('No local Supabase Auth found (.dogfood.env or `supabase status`); skipping Auth demo users.');
+ else{
+  if(!credentials.auth){
+   const {user,config}=await createAuthUser('fieldnotes',env as any);
+   await write('/v1/identities',{id:'fn-auth-'+Date.now().toString(36),subject:user.id,scopes:['content:read'],models});
+   credentials.auth=config;
+   console.log('Local Supabase Auth demo identity mapped to read-only Fieldnotes access.');
+  }
+  if(!credentials.member){
+   // Deliberately unmapped: any signed-in Supabase user may read authenticated-delivery models.
+   credentials.member=(await createAuthUser('fieldnotes-member',env as any)).config;
+   console.log('Local Supabase Auth member (no CMS grant) provisioned for the delivery-policy check.');
+  }
+  await writeFile('examples/fieldnotes/.credentials.json',JSON.stringify(credentials),{mode:0o600});
+ }
 }

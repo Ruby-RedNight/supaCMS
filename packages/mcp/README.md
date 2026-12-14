@@ -2,14 +2,14 @@
 
 A Node 22+ stdio launcher for the agent-first CMS. The package contains compiled JavaScript and the API contract; consumers do not need the CMS source checkout or `tsx`.
 
-Version 1.0.0, MIT licensed (see [license notice](LICENSE-NOTICE.md)). It is locally installable and not yet published on npm.
+Version 1.0.1, MIT licensed (see [license notice](LICENSE-NOTICE.md)). It is locally installable and not yet published on npm.
 
 ## Install the local artifact
 
 From the CMS checkout run `npm run mcp:pack`. In a separate consumer directory:
 
 ```sh
-npm install /absolute/path/to/supacms-mcp-1.0.0.tgz
+npm install /absolute/path/to/supacms-mcp-1.0.1.tgz
 ```
 
 Configure your MCP client with the installed executable:

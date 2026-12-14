@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- Block overdue publication even when the expiration worker runs first. Release review and publication now enforce the same deadline.
+- Stage Fieldnotes experiments independently and protect stories and translations from experiment actions.
+- Refresh workshop publication status without overwriting unsaved edits.
+- Expand the preview lab with live diffs, singleton settings and unpublishing. Add Fieldnotes examples for authenticated delivery and remote MCP.
+
 ## 1.0.0
 
 - **Licensing:** MIT (`Copyright (c) 2026 RedNight LLC`) across the root, `@supacms/client` and `@supacms/mcp`.

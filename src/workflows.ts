@@ -449,6 +449,16 @@ export async function releaseContainsEntry(
   return baseline.rows.length > 0;
 }
 
+async function publicationWindowExpired(tx: Sql, name: string) {
+  // Expiration may run first and fail because the release is still staged.
+  // Only cancellation or rescheduling removes the original deadline.
+  const result = await tx.query(
+    "SELECT 1 FROM cms.release_expirations WHERE release_id=$1 AND status<>'cancelled' AND scheduled_for<=clock_timestamp()",
+    [name],
+  );
+  return result.rows.length > 0;
+}
+
 /** Point-in-time preflight. Publication always repeats its checks under locks. */
 export async function reviewRelease(tx: Sql, name: string) {
   const release = await getRelease(tx, name);
@@ -476,13 +486,7 @@ export async function reviewRelease(tx: Sql, name: string) {
 
   await check(() => verifyApproval(tx, name, false));
 
-  const expired = (
-    await tx.query(
-      "SELECT 1 FROM cms.release_expirations WHERE release_id=$1 AND status='scheduled' AND scheduled_for<=clock_timestamp()",
-      [name],
-    )
-  ).rows.length;
-  if (expired) {
+  if (await publicationWindowExpired(tx, name)) {
     blockers.push({
       code: 'publication_window_expired',
       message: 'The publication window has expired',
@@ -520,13 +524,7 @@ export async function publishRelease(tx: Sql, name: string, actor: string) {
   if (release.state === 'published') {
     return getRelease(tx, name);
   }
-  const expired = (
-    await tx.query(
-      "SELECT 1 FROM cms.release_expirations WHERE release_id=$1 AND status='scheduled' AND scheduled_for<=clock_timestamp()",
-      [name],
-    )
-  ).rows.length;
-  if (expired) {
+  if (await publicationWindowExpired(tx, name)) {
     throw new ApiError(
       409,
       'publication_window_expired',

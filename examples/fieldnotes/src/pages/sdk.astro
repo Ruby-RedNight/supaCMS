@@ -1,6 +1,23 @@
 ---
 import Shell from '../layouts/Shell.astro';
 import {getCollection} from 'astro:content';
+import {cms} from '../lib/cms';
 const snapshot=await getCollection('handbookSnapshot');
+type Settings={label?:unknown;edition?:unknown};
+let settings:Settings|null=null;
+try{settings=(await cms.content().singleton<Settings>('fn-settings')).data;}catch{}
+const label=typeof settings?.label==='string'?settings.label:null;
+const edition=typeof settings?.edition==='string'?settings.edition:null;
+const capabilities=[
+ ['Singletons','A model with kind: "singleton" holds exactly one entry, addressed by model. Read it with content.singleton(\'fn-settings\'); management reads use GET /v1/singletons/{model}.','cms.content().singleton(\'fn-settings\')'],
+ ['Per-model delivery','Each model is public, authenticated or private. Pass a Supabase Auth JWT to read authenticated models; anonymous calls get 401. Never cache or share those responses.','cms.content({ token: session.access_token }).get(\'fn-member-note\')'],
+ ['Remote MCP','The CMS serves Streamable HTTP at /mcp. Agents connect with the same bearer credential, scopes and rate limits as direct HTTP.','new StreamableHTTPClientTransport(new URL(\'/mcp\', cmsUrl), {requestInit: {headers: {Authorization}}})'],
+ ['Entry diff & unpublish','Compare the published revision with the draft, and remove one entry from delivery without touching its draft.','GET /v1/entries/{id}/diff · POST /v1/entries/{id}/unpublish'],
+ ['Studio APIs','List releases, changesets, credentials and active previews; reject proposals; PATCH entries and model metadata; DELETE to revoke credentials and preview sessions.','PATCH /v1/models/{id} · POST /v1/changesets/{id}/reject'],
+ ['Inside Supabase','The same API runs as an Edge Function. A pg_cron tick drains schedules and webhooks, and Realtime broadcasts the delivery version so clients refetch.','ops/pg-cron-tick.sql · supacms:delivery'],
+];
 ---
-<Shell title="The Supa CMS SDK"><article class="article"><span class="eyebrow">THE OPTIONAL CLIENT</span><h1>Your framework.<br/>Your content.</h1><p class="lede">Fieldnotes now runs on @supacms/client. The journal, authors, and handbook use Astro’s native live collections. One request-bound content view powers published pages, live drafts, and frozen previews.</p><div class="callout"><h2>Two ways to connect Astro.</h2><p>The <a href="/handbook">live handbook</a> fetches chapters in the current content view on each request. The list below comes through Astro’s build-time content loader, captured during the latest content sync.</p><p>{snapshot.length} chapters loaded through <code>supaLoader</code>.</p></div><ul>{snapshot.map(e=><li>{String(e.data.title)}</li>)}</ul><p>TanStack Query helpers provide reusable query options and cancellation. Next.js helpers connect preview cookies to App Router handlers and server components.</p><a class="button" href="/workshop?entry=fn-versions&tab=preview">Try the packaged preview dock ↗</a></article></Shell>
+<Shell title="The Supa CMS SDK"><article class="article"><span class="eyebrow">{label??'THE OPTIONAL CLIENT'}{edition?' · '+edition:''}</span><h1>Your framework.<br/>Your content.</h1><p class="lede">Fieldnotes now runs on @supacms/client. The journal, authors, and handbook use Astro’s native live collections. One request-bound content view powers published pages, live drafts, and frozen previews.</p><div class="callout"><h2>Two ways to connect Astro.</h2><p>The <a href="/handbook">live handbook</a> fetches chapters in the current content view on each request. The list below comes through Astro’s build-time content loader, captured during the latest content sync.</p><p>{snapshot.length} chapters loaded through <code>supaLoader</code>.</p></div><ul>{snapshot.map(e=><li>{String(e.data.title)}</li>)}</ul><p>TanStack Query helpers provide reusable query options and cancellation. Next.js helpers connect preview cookies to App Router handlers and server components.</p>
+<h2>New in v1.0</h2><p class="muted">{settings?<>The label above this page is the published <code>fn-settings</code> singleton, read with <code>content.singleton()</code>.</>:<>Run the Fieldnotes seed to publish the <code>fn-settings</code> singleton; this page then shows its label.</>}</p><dl class="v1">{capabilities.map(([name,detail,example])=><div><dt>{name}</dt><dd>{detail}<br/><code>{example}</code></dd></div>)}</dl>
+<a class="button" href="/workshop?entry=fn-versions&tab=preview">Try the packaged preview dock ↗</a> <a class="button secondary" href="/workshop?tab=operations">Try delivery policies and /mcp ↗</a></article></Shell>
+<style>.v1{display:grid;gap:18px;margin:24px 0 32px}.v1 dt{font-weight:650}.v1 dd{margin:4px 0 0}.v1 code{overflow-wrap:anywhere}</style>

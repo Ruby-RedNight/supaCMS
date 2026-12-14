@@ -8,11 +8,14 @@ for(const path of ['/','/workshop','/handbook','/handbook/preview','/coverage','
 assert.equal((await fetch(origin+'/api/workshop/action',{method:'POST',headers:{origin:'https://foreign.test','content-type':'application/json'},body:'{}'})).status,403);
 assert.equal((await fetch(origin+'/api/preview/context')).status,401);
 await page('/journal/the-quiet-craft?_preview=1',null,401);
-for(const a of ['identity','auth','mcp','permission','schema','types','components','policy','observability','events','webhooks','audit','version','schedules'])await action(a);
+for(const a of ['identity','auth','mcp','permission','schema','types','components','observability','events','webhooks','audit','version','schedules','releases','changesets','credentials','preview-sessions','singleton','model-versions','patch-model'])await action(a);
+const approvalRequired=(await action('policy')).require_approval;
+const policyCheck=await action('delivery-policy');assert.equal(policyCheck.anonymous.status,401);assert.equal(policyCheck.authorized.status,200);
 await action('query',{query:{model:'fn-story',limit:2},perspective:'published'});
 await action('locale',{locale:'fr'});
 const draft=await action('new');entry=draft.id;
 const saved=await action('save',{expected_revision:draft.revision,data:{title:'  Integration fieldnote  ',summary:'A real draft for integration checks.'}});assert.equal(saved.data.title,'Integration fieldnote');
+assert.equal(saved.status,'draft');assert.ok((await action('diff')).changes.some(c=>c.path==='/title'));
 async function session(mode){const p=await action('preview',{mode});const r=await fetch(p.launch_url,{redirect:'manual'});assert.equal(r.status,303);assert.match(r.headers.get('set-cookie'),/HttpOnly/);return r.headers.get('set-cookie').split(';')[0];}
 const live=await session('live'),frozen=await session('snapshot');
 assert.match(await page(saved.data.route,live),/Integration fieldnote/);
@@ -33,6 +36,19 @@ const scratch=await action('scratch');
 await action('archive',{entry:scratch.id});await action('archives');await action('unarchive',{entry:scratch.id});
 const migration=await action('migrate',{entry:scratch.id});await action('review-change',{changeset:migration.id});await action('commit-change',{changeset:migration.id});
 await action('export');const imported=await action('import');await action('review-change',{changeset:imported.id});
+assert.equal((await action('reject-change',{changeset:imported.id,reason:'Integration check'})).state,'rejected');
+for (const operation of ['stage-experiment', 'unpublish-entry']) {
+ const response = await fetch(origin+'/api/workshop/action', {
+  method:'POST', headers:{origin,'content-type':'application/json'},
+  body:JSON.stringify({action:operation,entry,target:entry,requestKey:randomUUID()}),
+ });
+ assert.equal(response.status,422);
+ assert.match((await response.json()).error.message,/scratch experiment/);
+}
+assert.equal((await action('load')).status,'published');
+const scratchRelease=(await action('stage-experiment',{target:scratch.id})).id;await action('approve',{release:scratchRelease});await action('publish',{release:scratchRelease});
+if(approvalRequired)await action('unpublish',{release:scratchRelease});
+else assert.equal((await action('unpublish-entry',{target:scratch.id})).status,'draft');
 await action('unpublish',{release});await page(saved.data.route,null,404);
 const exit=await fetch(origin+'/api/preview/exit',{method:'POST',headers:{origin,cookie:live},redirect:'manual'});assert.equal(exit.status,303);assert.match(exit.headers.get('set-cookie'),/Max-Age=0/);
 console.log('All Fieldnotes HTTP integration checks passed. Test story remains unpublished: '+entry);

@@ -277,6 +277,41 @@ test('overdue publication never launches a release after its expiration window',
  assert.equal((await processDueRelease(db))?.last_error.code,'publication_window_expired');assert.equal((await req('GET','/v1/content/missed-window')).status,404);
  assert.equal((await db.query("SELECT * FROM cms.events WHERE type='entry.publish' AND resource='missed-window'")).rows.length,0);await processExpiration(db);
 });
+test('expiration running first still blocks review, manual and scheduled publication', async () => {
+  const id = 'expiration-first';
+  const path = '/v1/releases/' + id;
+  await entry(id);
+  await release(id);
+  await ok('POST', path + '/schedule', { scheduled_for: future(), expected_version: 0 });
+  await ok('POST', path + '/expiration', {
+    scheduled_for: new Date(Date.now() + 7200000).toISOString(),
+    expected_version: 0,
+  });
+  await db.query(
+    "UPDATE cms.release_schedules SET scheduled_for=now()-interval '2 seconds',next_attempt_at=now()-interval '2 seconds' WHERE release_id=$1",
+    [id],
+  );
+  await due(id);
+  assert.equal((await processExpiration(db))?.last_error.code, 'release_not_published');
+  const review = await ok('GET', path + '/review');
+  assert.equal(review.ready, false);
+  assert.ok(review.blockers.some((b: any) => b.code === 'publication_window_expired'));
+  assert.equal((await req('POST', path + '/publish', {})).body.error.code, 'publication_window_expired');
+  assert.equal((await processDueRelease(db))?.last_error.code, 'publication_window_expired');
+  assert.equal((await req('GET', '/v1/content/' + id)).status, 404);
+});
+
+test('a cancelled deadline does not block publication', async () => {
+  const id = 'cancelled-window';
+  await entry(id);
+  await release(id);
+  await expire(id);
+  await ok('DELETE', '/v1/releases/' + id + '/expiration', { expected_version: 1 });
+  await due(id);
+  await ok('POST', '/v1/releases/' + id + '/publish', {});
+  assert.equal((await req('GET', '/v1/content/' + id)).status, 200);
+});
+
 test('expiration rolls back every pointer on database failure and retries successfully',async()=>{
  await entry('expire-atomic-a');await entry('expire-atomic-b');await release('expire-atomic',['expire-atomic-a','expire-atomic-b']);await ok('POST','/v1/releases/expire-atomic/publish',{});await expire('expire-atomic');
  await db.exec(`CREATE FUNCTION cms.reject_expiration() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id='expire-atomic-b' AND NEW.published_revision IS NULL THEN RAISE EXCEPTION 'expiration_test_failure'; END IF; RETURN NEW; END; $$; CREATE TRIGGER reject_expiration BEFORE UPDATE ON cms.entries FOR EACH ROW EXECUTE FUNCTION cms.reject_expiration();`);

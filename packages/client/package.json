@@ -1,6 +1,6 @@
 {
   "name": "@supacms/client",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "description": "Optional typed Supa CMS client, preview helpers and framework adapters",
   "type": "module",

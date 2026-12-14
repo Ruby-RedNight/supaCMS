@@ -3470,7 +3470,7 @@ function failure(error) {
 }
 function createMcpServer(spec, client, _legacyModels = [], options = {}) {
   const server = new Server(
-    { name: "supacms", version: "1.0.0" },
+    { name: "supacms", version: "1.0.1" },
     { capabilities: { tools: { listChanged: true } } }
   );
   const ajv = new Ajv20202({ strict: false });
@@ -5327,6 +5327,13 @@ async function releaseContainsEntry(tx, releaseId, entryId) {
   );
   return baseline.rows.length > 0;
 }
+async function publicationWindowExpired(tx, name) {
+  const result = await tx.query(
+    "SELECT 1 FROM cms.release_expirations WHERE release_id=$1 AND status<>'cancelled' AND scheduled_for<=clock_timestamp()",
+    [name]
+  );
+  return result.rows.length > 0;
+}
 async function reviewRelease(tx, name) {
   const release = await getRelease(tx, name);
   const blockers = [];
@@ -5350,11 +5357,7 @@ async function reviewRelease(tx, name) {
     }
   };
   await check(() => verifyApproval(tx, name, false));
-  const expired = (await tx.query(
-    "SELECT 1 FROM cms.release_expirations WHERE release_id=$1 AND status='scheduled' AND scheduled_for<=clock_timestamp()",
-    [name]
-  )).rows.length;
-  if (expired) {
+  if (await publicationWindowExpired(tx, name)) {
     blockers.push({
       code: "publication_window_expired",
       message: "The publication window has expired"
@@ -5386,11 +5389,7 @@ async function publishRelease(tx, name, actor) {
   if (release.state === "published") {
     return getRelease(tx, name);
   }
-  const expired = (await tx.query(
-    "SELECT 1 FROM cms.release_expirations WHERE release_id=$1 AND status='scheduled' AND scheduled_for<=clock_timestamp()",
-    [name]
-  )).rows.length;
-  if (expired) {
+  if (await publicationWindowExpired(tx, name)) {
     throw new ApiError(
       409,
       "publication_window_expired",
@@ -8647,7 +8646,7 @@ function createApp(db, options = {}) {
     return c.json({ error: { code: "internal_error", message: "Unexpected server error" } }, 500);
   });
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
-  app.get("/health", (c) => c.json({ status: "ok", version: "1.0.0" }));
+  app.get("/health", (c) => c.json({ status: "ok", version: "1.0.1" }));
   app.get("/ready", async (c) => {
     try {
       const result = await db.query("SELECT version FROM cms.delivery_version WHERE id=true");
@@ -8655,7 +8654,7 @@ function createApp(db, options = {}) {
       await db.query("SELECT 1 FROM cms.publication_history LIMIT 1");
       await db.query("SELECT kind, delivery FROM cms.models LIMIT 1");
       await db.query("SELECT updated_at, published_at FROM cms.entries LIMIT 1");
-      return c.json({ status: "ready", version: "1.0.0" });
+      return c.json({ status: "ready", version: "1.0.1" });
     } catch {
       return c.json({ status: "unavailable" }, 503);
     }
@@ -8694,7 +8693,7 @@ function createApp(db, options = {}) {
     openapi: "3.1.0",
     info: {
       title: "supaCMS",
-      version: "1.0.0",
+      version: "1.0.1",
       description: "Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords."
     },
     paths: router.orderedPaths(),

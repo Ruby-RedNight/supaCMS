@@ -280,7 +280,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
 
   app.notFound(c => c.json({ error: { code: 'not_found', message: 'Route not found' } }, 404));
 
-  app.get('/health', c => c.json({ status: 'ok', version: '1.0.0' }));
+  app.get('/health', c => c.json({ status: 'ok', version: '1.0.1' }));
 
   // Probe delivery tables under the actual runtime role. Do not expose database errors or
   // credentials to an unauthenticated health checker.
@@ -291,7 +291,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
       await db.query('SELECT 1 FROM cms.publication_history LIMIT 1');
       await db.query('SELECT kind, delivery FROM cms.models LIMIT 1');
       await db.query('SELECT updated_at, published_at FROM cms.entries LIMIT 1');
-      return c.json({ status: 'ready', version: '1.0.0' });
+      return c.json({ status: 'ready', version: '1.0.1' });
     } catch {
       return c.json({ status: 'unavailable' }, 503);
     }
@@ -336,7 +336,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
       openapi: '3.1.0',
       info: {
         title: 'supaCMS',
-        version: '1.0.0',
+        version: '1.0.1',
         description:
           'Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords.',
       },

@@ -17,10 +17,16 @@ const port = Number(process.env.PORT || 4311);
 async function call(method: string, path: string, data?: unknown, credential: string | null = token) {
   const result = await api.request(path, { method, headers: { ...(credential ? { Authorization: `Bearer ${credential}` } : {}), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
   const body = await result.json() as any;
-  if (!result.ok) throw new Error(JSON.stringify(body));
+  if (!result.ok) throw Object.assign(new Error(body?.error?.message ?? JSON.stringify(body)), { status: result.status });
   return body;
 }
-await call('POST', '/v1/models', { id: 'page', schema: { type: 'object', additionalProperties: false, required: ['heading', 'description'], properties: { heading: { type: 'string', minLength: 1, maxLength: 120 }, description: { type: 'string', maxLength: 500 } } } });
+async function published<T>(read: Promise<T>) {
+  try { return await read; } catch (error: any) { if (error.status === 404) return null; throw error; }
+}
+await call('POST', '/v1/models', { id: 'settings', kind: 'singleton', title: 'Studio settings', description: 'Site-wide labels shared by every page.', delivery: 'public', ui: { title_field: 'label' }, schema: { type: 'object', additionalProperties: false, required: ['label', 'edition'], properties: { label: { type: 'string', minLength: 1, maxLength: 60 }, edition: { type: 'string', maxLength: 20 } } } });
+const settings = await call('POST', '/v1/entries', { model: 'settings', data: { label: 'FIELDNOTES / STUDIO', edition: 'v1.0' } });
+await call('POST', `/v1/entries/${settings.id}/publish`, { revision: settings.revision, expected_published_revision: null });
+await call('POST', '/v1/models', { id: 'page', title: 'Page', description: 'A marketing page with a heading and a short description.', delivery: 'public', ui: { title_field: 'heading' }, schema: { type: 'object', additionalProperties: false, required: ['heading', 'description'], properties: { heading: { type: 'string', minLength: 1, maxLength: 120 }, description: { type: 'string', maxLength: 500 } } } });
 await call('POST', '/v1/entries', { id: 'homepage', model: 'page', data: { heading: 'Content, on your terms.', description: 'A structured home for your content. Powered by Postgres.' } });
 await call('POST', '/v1/entries/homepage/publish', { revision: 1, expected_published_revision: null });
 await call('PUT', '/v1/entries/homepage', { expected_revision: 1, data: { heading: 'Built for your next idea.', description: 'Your agent writes. Your application renders. You stay in control.' } });
@@ -45,15 +51,36 @@ demo.use('*', async (c, next) => {
 demo.onError((error, c) => c.json({ error: error.message }, 400));
 const html = await readFile(new URL('./demo.html', import.meta.url), 'utf8');
 demo.get('/', c => c.html(html));
-demo.get('/demo/state', async c => c.json({
-  published: await call('GET', '/v1/content/homepage', undefined, null),
-  live: await call('GET', '/v1/preview/content/homepage', undefined, live.token),
-  snapshot: await call('GET', '/v1/preview/content/homepage', undefined, snapshot.token),
-}));
+demo.get('/demo/state', async c => {
+  const [entry, diff, settings, publishedEntry, liveEntry, snapshotEntry] = await Promise.all([
+    call('GET', '/v1/entries/homepage'),
+    call('GET', '/v1/entries/homepage/diff'),
+    call('GET', '/v1/content/singletons/settings', undefined, null),
+    published(call('GET', '/v1/content/homepage', undefined, null)),
+    call('GET', '/v1/preview/content/homepage', undefined, live.token),
+    call('GET', '/v1/preview/content/homepage', undefined, snapshot.token),
+  ]);
+  return c.json({
+    settings: settings.data,
+    entry: { status: entry.status, revision: entry.revision, published_revision: entry.published_revision },
+    diff: { from: diff.from, to: diff.to, changes: diff.changes },
+    published: publishedEntry,
+    live: liveEntry,
+    snapshot: snapshotEntry,
+  });
+});
 demo.post('/demo/save', async c => {
-  const data = await c.req.json();
+  const { heading, description } = await c.req.json();
   const current = await call('GET', '/v1/entries/homepage');
-  return c.json(await call('PUT', '/v1/entries/homepage', { expected_revision: current.revision, data }));
+  return c.json(await call('PATCH', '/v1/entries/homepage', {
+    expected_revision: current.revision,
+    operations: [{ op: 'set', path: '/heading', value: heading }, { op: 'set', path: '/description', value: description }],
+  }));
+});
+demo.post('/demo/unpublish', async c => {
+  const current = await call('GET', '/v1/entries/homepage');
+  if (current.published_revision === null) throw new Error('Already unpublished. Publish the draft to go live again.');
+  return c.json(await call('POST', '/v1/entries/homepage/unpublish', { expected_published_revision: current.published_revision }));
 });
 demo.post('/demo/publish', async c => {
   const current = await call('GET', '/v1/entries/homepage');
