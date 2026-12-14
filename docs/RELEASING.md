@@ -5,6 +5,8 @@ Requires Node.js 22+, npm, Python 3 for deterministic tar assembly, and `tar` fo
 ```sh
 npm ci
 npm ci --prefix packages/client
+npm ci --prefix packages/studio
+npm run studio:build
 npm run release:prepare
 npm run release:verify
 ```
@@ -25,7 +27,7 @@ The source includes maintainer examples. The empty-project Quickstart and the St
 
 ## Distribution
 
-Run `npm ci --prefix packages/studio` and `npm run studio:test` with Playwright Chromium. Install the example dependencies under `examples/fieldnotes` and run `npm run test:astro`. Regenerate the Edge bundle with `npm run edge:build` when the API changes. Check the version in the health response, MCP handshake, OpenAPI and all package manifests.
+Run `npm run studio:test` with Playwright Chromium. Install the example dependencies under `examples/fieldnotes` and run `npm run test:astro`. Regenerate the Edge bundle with `npm run edge:build` when the API changes. Check the version in the health response, MCP handshake, OpenAPI and all package manifests.
 
 Tag the tested commit, then attach the five manifest artifacts, manifest and checksums to the matching GitHub Release. Distribute only those seven files from the same build. Verify with `shasum -a 256 -c SHA256SUMS`. Keep the existing repository and Sites audience. Registry publication is separate.
 

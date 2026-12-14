@@ -24,12 +24,18 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             packages/client/package-lock.json
+            packages/studio/package-lock.json
 
       - name: Install root dependencies
         run: npm ci
 
       - name: Install client SDK dependencies
         run: npm --prefix packages/client ci
+
+      - name: Install Studio and build its local SDK dependency before checking demo scripts
+        run: |
+          npm ci --prefix packages/studio
+          npm run studio:build
 
       - name: Check code formatting
         run: npm run format:check
