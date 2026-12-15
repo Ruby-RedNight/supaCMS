@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'dist' / 'release'
-DIRECTORIES = ('src', 'scripts', 'migrations', 'ops', 'supabase', 'fixtures', 'tests', 'evals', 'docs', 'agent-kit')
+DIRECTORIES = ('.github/ISSUE_TEMPLATE', 'src', 'scripts', 'migrations', 'ops', 'supabase', 'fixtures', 'tests', 'evals', 'docs', 'agent-kit')
 FILES = ('package.json', 'package-lock.json', 'tsconfig.json', 'playwright.config.ts', '.env.example', '.gitignore', '.prettierrc.json', '.prettierignore', 'Dockerfile', '.dockerignore', 'openapi.json')
 EXCLUDED = {'node_modules', 'dist', 'test-results', 'playwright-report', '.git', '.astro', '.data', '.local-logs', '__pycache__', '.DS_Store'}
 
@@ -71,7 +71,7 @@ def main():
         copy_tree(ROOT / 'packages' / 'mcp', stage / 'packages' / 'mcp')
         copy_tree(ROOT / 'examples' / 'fieldnotes', stage / 'examples' / 'fieldnotes')
         copy_file(ROOT / 'local-stack' / 'supabase' / 'config.toml', stage / 'local-stack' / 'supabase' / 'config.toml')
-        required = ('migrations/001_init.sql', 'migrations/002_discussions.sql', 'migrations/003_collaboration.sql', 'ops/runtime-role.sql', 'ops/pg-cron-tick.sql', 'supabase/config.toml', 'supabase/functions/supacms/index.ts', 'supabase/functions/supacms/app.bundle.js', 'supabase/functions/supacms/deno.json', 'scripts/init-supabase.ts', 'scripts/dev-supabase.ts', 'scripts/build-edge.ts', 'src/preview-session.ts', 'src/preview-dock.ts', 'packages/client/package.json', 'packages/studio/package.json', 'packages/mcp/src/cli.ts', 'evals/harness.ts', 'examples/fieldnotes/README.md', 'agent-kit/skills/supacms-integrate/SKILL.md')
+        required = ('SECURITY.md', 'CONTRIBUTING.md', 'docs/PREVIEW.md', 'docs/studio.png', 'migrations/001_init.sql', 'migrations/002_discussions.sql', 'migrations/003_collaboration.sql', 'ops/runtime-role.sql', 'ops/pg-cron-tick.sql', 'supabase/config.toml', 'supabase/functions/supacms/index.ts', 'supabase/functions/supacms/app.bundle.js', 'supabase/functions/supacms/deno.json', 'scripts/init-supabase.ts', 'scripts/dev-supabase.ts', 'scripts/build-edge.ts', 'src/preview-session.ts', 'src/preview-dock.ts', 'packages/client/package.json', 'packages/studio/package.json', 'packages/mcp/src/cli.ts', 'evals/harness.ts', 'examples/fieldnotes/README.md', 'agent-kit/skills/supacms-integrate/SKILL.md')
         for name in required:
             if not (stage / name).is_file():
                 raise RuntimeError(f'Missing release file: {name}')

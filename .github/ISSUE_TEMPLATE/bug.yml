@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible problem with the developer preview.
+body:
+  - type: markdown
+    attributes:
+      value: "For security reports, email ruby@rednight.llc privately. Remove credentials, cookies, preview URLs and personal data."
+  - type: input
+    id: environment
+    attributes:
+      label: Release or commit, Node version and operating system
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Environment
+      options:
+        - Disposable Studio demo
+        - Embedded PostgreSQL
+        - Node with Supabase
+        - Edge Function
+        - SDK, MCP or example site
+        - Other
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce with sample data
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened instead?
+    validations:
+      required: true

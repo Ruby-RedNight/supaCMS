@@ -29,11 +29,72 @@ const readingBlocks = [
     {_key:'draft', kind:'question', question:'Can readers see an unfinished edit?',answer:'Readers see the published revision. Open a live preview in the workshop to see your draft.'},
     {_key:'links', kind:'question', question:'What happens when a story moves?',answer:'The link below stores a story ID. The renderer looks up the current public path when it builds this page.'}
   ]},
-  {_key:'read-next',kind:'cta',heading:'Inside a live preview',label:'Read A preview is a promise',href:{_type:'link',kind:'internal',entry:'fn-preview'}}
+  {_key:'read-next',kind:'cta',heading:'Inside a live preview',label:'Read the proofreader’s notes',href:{_type:'link',kind:'internal',entry:'fn-preview'}}
 ];
 const supportsBlocks = !current.some((m:any)=>m.id==='fn-story' && !m.schema?.properties?.components);
-const stories=[['fn-design','The quiet craft of a better publishing system','A field guide to drafts, decisions, and the moment your work goes live.','Practice','/journal/the-quiet-craft'],['fn-preview','A preview is a promise','Why seeing the right version matters more than seeing it quickly.','Systems','/journal/a-preview-is-a-promise'],['fn-small','Small pieces, shared meaning','Reusable content gives a publication a vocabulary of its own.','Practice','/journal/small-pieces'],['fn-time','Make room for the next edition','Scheduling turns a release into a plan you can trust.','Dispatches','/journal/next-edition']];
-for(const [i,s] of stories.entries())records.push({id:s[0],model:'fn-story',data:{title:s[1],summary:s[2],category:s[3],route:s[4],author:'fn-mara',meta:{readingTime:i+3,edition:'Volume 01'},body:[block(s[2]),block('Every story on this site comes from Supa CMS. The page you are reading uses the same Astro renderer for published content, a live draft, and a frozen release.',1),block('Open the workshop to make a change. Save it as a draft, then open a live preview. The public page stays as it was until you explicitly publish an exact revision.',2)],blocks:[{_key:'practice',title:'Try it in the workshop',text:'Change a sentence. Review the difference. See it in context.'}],...(i===0 && supportsBlocks ? {components:readingBlocks}:{}),...(i===0?{next:{_type:'link',kind:'internal',entry:'fn-preview'}}:{})}});
+const stories = [
+  {
+    id: 'fn-design', route: '/journal/the-quiet-craft', category: 'Practice',
+    title: 'The day we moved a mountain',
+    summary: 'A lookout, two peaks, and the pencil mark that held up our autumn issue.',
+    paragraphs: [
+      'At four on a Thursday, our fact-checker drew a circle around the smallest word on the map. East.',
+      'The drawing showed the view from the lookout. You could pick out the sawmill, the bend in the river and, off to the right, a pair of peaks so similar that the illustrator had given one a little extra snow. We’d put East Peak on the left.',
+      '“Which way are we facing?” she asked.',
+      'We spread the survey sheet on the floor and turned it until the river lined up. South. East really was on the left. For about ten seconds we were very pleased with ourselves.',
+      'Then we saw the caption. Someone had flipped the drawing to make room for the fold. On the page going to press, the sawmill stood on the wrong bank and the trail led straight off a cliff.',
+      'We turned the drawing back, moved the caption into the margin and sent the whole spread out for one more look. The pencilled circle is still on the proof above my desk.',
+    ],
+    exercise: 'Change the caption in a draft. Open a frozen preview, then change it again. Which version would you send to the illustrator?',
+  },
+  {
+    id: 'fn-preview', route: '/journal/a-preview-is-a-promise', category: 'Systems',
+    title: 'Which proof did you see?',
+    summary: 'Two editors signed off on the same link. They’d read different endings.',
+    paragraphs: [
+      'At 9.12 I sent Jo a link to our lighthouse piece. At 9.18 she wrote back, “Keep that last line.” By then I’d cut it.',
+      'The link showed my latest draft. I’d been using it all morning to check the line breaks on my phone. Jo assumed she was looking at the copy I’d sent six minutes earlier.',
+      'We still use that moving link when we’re sitting together. For a sign-off we freeze a copy and put its revision number in the subject line. It makes a very dull email. I can tell you exactly which sentence Jo wanted to keep.',
+      '“From shore, the keeper’s kitchen window was the brighter of the two lights.”',
+    ],
+    exercise: 'Open a live preview and a frozen copy in separate browser profiles. Cut the last line and save the draft. Compare the two endings.',
+  },
+  {
+    id: 'fn-small', route: '/journal/small-pieces', category: 'Practice',
+    title: 'One key, six cabins',
+    summary: 'How a change of address taught us which parts of a guide to reuse.',
+    paragraphs: [
+      'For years, the last sentence of every cabin listing was the same. Pick up the key at the store.',
+      'When the store closed, we changed five listings. The sixth sent a tired family down a gravel road to a building with a perfectly legible sign and a very empty parking lot.',
+      'The pickup instructions now live in one place. Each cabin links to them. We tried doing the same thing with the directions, until the caretaker reminded us that only one of the six has a driveway you can find after dark.',
+      'That listing still says, “When you see the blue bathtub full of geraniums, turn around. You’ve just missed it.”',
+    ],
+    exercise: 'Open Query & references and inspect the links to the author. Find the stories that would change if you edited the author’s name.',
+  },
+  {
+    id: 'fn-time', route: '/journal/next-edition', category: 'Dispatches',
+    title: 'The last boat leaves at six',
+    summary: 'A dispatch from the island on the evening the ferry timetable changed.',
+    paragraphs: [
+      'The harbour office sent the new timetable on Friday. The last boat would leave an hour earlier, starting Monday. We had a weekend guide ready to run and a Sunday supper that ended at half past six.',
+      'I changed the timetable, saved it and went for coffee. On the way back I passed a stack of our guides in the window of the bakery. “Stay for dessert,” said the cover.',
+      'We put the Monday timetable and the revised guide in the same scheduled release. For the copies in the bakery, the owner lent me a red pen.',
+      'There were forty-three of them. I counted.',
+    ],
+    exercise: 'In Releases, stage two stories together and inspect the revisions before scheduling them.',
+  },
+];
+for (const [i, story] of stories.entries()) {
+  const {id, route, title, summary, category, paragraphs, exercise} = story;
+  records.push({id, model:'fn-story', data:{
+    title, summary, category, route, author:'fn-mara',
+    meta:{readingTime:Math.max(1,Math.ceil(paragraphs.join(' ').split(/\s+/).length / 160)),edition:'Volume 01'},
+    body:paragraphs.map(block),
+    blocks:[{_key:'practice',title:'Try it in the workshop',text:exercise}],
+    ...(i===0 && supportsBlocks ? {components:readingBlocks}:{}),
+    ...(i===0 ? {next:{_type:'link',kind:'internal',entry:'fn-preview'}}:{}),
+  }});
+}
 const guides=[['write','Write & revise','01','Content','Make a precise change, inspect immutable history, and restore a revision.'],['preview','Preview in context','02','Preview','Open a live draft or freeze a release. Watch the actual site update.'],['release','Release together','03','Publishing','Stage exact revisions, check readiness, approve independently, and publish.'],['query','Find & connect','04','Delivery','Run real filters, full-text search, projections, and relationship expansion.'],['model','Model your content','05','Structure','Inspect versioned schemas, reusable components, and generated TypeScript.'],['locale','Speak another language','06','Localization','Read related translations and explicit language fallback.'],['assets','Keep media immutable','07','Assets','Upload a file, finalize it, attach it to a story, and inspect its usage.'],['operations','Operate with confidence','08','Operations','Inspect events, schedules, credentials, and the live publication counter.'],['portability','Move & evolve','09','Portability','Propose a content migration, export drafts, and stage an import.']];
 guides.push(
  ['studio','Build a shared header','10','Navigation','In the Ridgeline demo, open Navigation and choose Main navigation. Add a dropdown and choose published pages by title. Save a draft, then publish Site settings and use View published site.'],

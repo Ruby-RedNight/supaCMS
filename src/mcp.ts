@@ -64,7 +64,7 @@ export function createMcpServer(
   options: McpServerOptions = {},
 ) {
   const server = new Server(
-    { name: 'supacms', version: '1.1.0' },
+    { name: 'supacms', version: '1.1.1' },
     { capabilities: { tools: { listChanged: true } } },
   );
   const ajv = new Ajv2020({ strict: false });

@@ -1,4 +1,6 @@
 ---
+import StoryCard from '../components/StoryCard.astro';
+import {cover} from '../lib/prints';
 import Shell from '../layouts/Shell.astro';
 import {getLiveCollection} from 'astro:content';
 import {liveResult} from '../lib/live';
@@ -8,17 +10,53 @@ const content=await contentFor(Astro.request);
 const search=Astro.url.searchParams.get('q')??'',category=Astro.url.searchParams.get('category')??'';
 const result=liveResult(await getLiveCollection('stories',{request:Astro.request,...(search?{search}:{}),...(category?{where:{path:'/category',op:'eq',value:category}}:{})}),Astro.response.headers);
 const entries=result.entries??[];
-const [first,...rest]=entries;
+// Keep the seeded cover stable as editors add stories. Filters show every match equally.
+const first = search || category ? undefined : entries.find(entry=>entry.id==='fn-design') ?? entries[0];
+const rest = entries.filter(entry=>entry!==first);
 const context=isPreview(Astro.request)?await content.context():null;
 return {search,category,entries,first,rest,context};
 });
 if(loaded.error)return loaded.error;
 const {search,category,entries,first,rest,context}=loaded.data;
+const filtered = Boolean(search || category);
+const subjects = ['Practice','Systems','Dispatches'];
+const filterUrl = (subject:string) => {
+  const query = new URLSearchParams();
+  if(search) query.set('q',search);
+  if(subject) query.set('category',subject);
+  return query.size ? '/?'+query : '/';
+};
 ---
 <Shell title="A journal of things in progress" previewState={context} watched={entries.map(i=>i.id)}>
-<div class="page-heading"><div><span class="eyebrow">THE JOURNAL / VOLUME 01</span><h1>Good work is<br/><em>always in progress.</em></h1><p class="intro">Notes on the craft of making, publishing, and building things that last. A real publication, with a working CMS underneath.</p></div><a href="/workshop" class="button">Open the workshop <span>↗</span></a></div>
-<aside class="callout"><span class="eyebrow">TRY THE VERSION DEMO</span><h2>One story, three different moments.</h2><p>Move between the first sketch, the published edition, and the next draft on the real page.</p><a class="button" href="/workshop?entry=fn-versions&amp;tab=preview">Explore the versions ↗</a></aside>
-<form class="search"><input name="q" value={search} placeholder="Search the journal…" aria-label="Search the journal"/><select name="category" aria-label="Category"><option value="">All subjects</option>{['Practice','Systems','Dispatches'].map(c=><option selected={category===c}>{c}</option>)}</select><button class="secondary">Find stories</button></form>
-{first?<section class="hero-story"><div class="hero-copy"><span class="chapter">FEATURED / {String(first.data.category)}</span><h2 data-cms-entry={first.id} data-cms-field="/title"><a href={String(first.data.route)}>{String(first.data.title)}</a></h2><p>{String(first.data.summary)}</p><div class="meta"><span>FIELDNOTES EDITORIAL</span><span>REVISION {first.data._cms.revision}</span></div><a href={String(first.data.route)}>Read the story ↗</a></div><div class="hero-side"><span class="eyebrow">THE OPEN NOTEBOOK</span><div class="number">01—04</div><p>This journal is also a workshop.<br/>Change a draft. See it on the real page.<br/>Publish when it is ready.</p><a class="button" href={'/workshop?entry='+first.id}>Try a live preview ↗</a></div></section>:<div class="panel">No stories matched. <a href="/">Clear the filters</a>.</div>}
-<div class="story-grid">{rest.map((entry,i)=><article class="story-card"><span class="chapter">0{i+2} / {String(entry.data.category)}</span><h2><a href={String(entry.data.route)}>{String(entry.data.title)}</a></h2><p class="muted">{String(entry.data.summary)}</p><a href={String(entry.data.route)}>Read the story ↗</a></article>)}</div>
+  {first && <section class="cover">
+    <img src={cover(first.id)} alt="" fetchpriority="high"/>
+    <div class="cover-copy">
+      <div class="kicker">{first.data.meta.edition}  /  {first.data.category}</div>
+      <h1 data-cms-entry={first.id} data-cms-field="/title">{first.data.title}</h1>
+      <p>{first.data.summary}</p>
+      <div class="row">
+        <a class="read" href={first.data.route}>Read the story <span aria-hidden="true">→</span></a>
+        <span>{first.data.meta.readingTime} min read</span>
+      </div>
+    </div>
+  </section>}
+  <section class="archive">
+    <div class="browse">
+      {filtered ? <h1>Search results</h1> : <h2>In this issue</h2>}
+      <nav aria-label="Filter by subject">
+        {['',...subjects].map(subject=><a href={filterUrl(subject)} aria-current={category===subject?'true':undefined}>{subject||'All'}</a>)}
+      </nav>
+      <form class="search" role="search">
+        {category&&<input type="hidden" name="category" value={category}/>}
+        <button aria-label="Search"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg></button>
+        <input type="search" name="q" value={search} placeholder="Search" aria-label="Search the journal"/>
+      </form>
+    </div>
+    {filtered && <p class="results">{entries.length ? entries.length+' '+(entries.length===1?'story':'stories') : 'No stories matched'}{search && ' for “'+search+'”'}{category && ' in '+category}. <a href="/">Clear filters</a></p>}
+    <div class="story-grid">{rest.map(entry=><StoryCard entry={entry}/>)}</div>
+  </section>
+  <aside class="demo">
+    <div><h2>One story, three versions</h2><p>Compare the first sketch, the published story, and the next draft in the workshop.</p></div>
+    <a class="button" href="/workshop?entry=fn-versions&amp;tab=preview">Explore the versions ↗</a>
+  </aside>
 </Shell>

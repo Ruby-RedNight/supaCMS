@@ -91,6 +91,16 @@ try {
  assert.ok(published.response.headers.get('cache-tag')?.includes('model:fn-author'));
  await page('/handbook/missing',undefined,404);await page('/journal/missing',undefined,404);
  await page('/journal/test-story?_preview=1',undefined,401);
+ const filtered=await page('/?category=Practice&q=Published');
+ assert.match(filtered.html,/Published story/);
+ assert.doesNotMatch(filtered.html,/Related story|class="cover"/);
+ assert.match(filtered.html,/name="category" value="Practice"/);
+ assert.match(filtered.html,/href="\/\?q=Published&amp;category=Systems"/);
+ const print=filtered.html.match(/src="(\/prints\/[a-z]+\.svg)"/);
+ assert.ok(print);
+ const artwork=await fetch(origin+print[1]);
+ assert.equal(artwork.status,200);
+ assert.match(artwork.headers.get('content-type')??'',/image\/svg\+xml/);
  const empty=await page('/?q=zzzzzzzzzzzz');assert.match(empty.html,/No stories matched/);assert.ok(empty.response.headers.get('cache-tag')?.includes('model:fn-story'));
  async function session(mode:'live'|'snapshot') {
   const created=await write('/v1/preview-sessions',{target:'astro',entry:'fn-story',mode});

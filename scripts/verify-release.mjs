@@ -32,10 +32,7 @@ try {
     assert.ok(!name.split('/').includes('..'));
     assert.equal(createHash('sha256').update(await readFile(join(source, name))).digest('hex'), expected, name);
   }
-  await run('npm', ['ci', '--prefer-offline'], source);
-  for (const pkg of ['client', 'studio']) {
-    await run('npm', ['ci', '--prefer-offline', '--prefix', 'packages/' + pkg], source);
-  }
+  await run('npm', ['run', 'preview:setup'], source);
   await run('npm', ['run', 'studio:build'], source);
   await run('npm', ['run', 'migrate'], source);
   await writeFile(join(source, 'release-smoke.ts'), `

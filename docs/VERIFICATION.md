@@ -1,4 +1,7 @@
-# Release-preparation verification
+# Historical release-preparation verification
+
+This archived record predates the MIT release. For the current candidate see [developer preview checks](PREVIEW.md) and [release verification](RELEASING.md).
+
 
 > Historical planning and verification notes. For 1.1.0, see the [current capabilities](CAPABILITIES.md), [release notes](../CHANGELOG.md) and [Studio walkthrough](STUDIO.md).
 

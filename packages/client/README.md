@@ -2,12 +2,12 @@
 
 An optional, fetch-based Supa CMS SDK. The HTTP API remains the source of truth and works without this package. The client has no runtime dependencies; framework integrations are separate exports.
 
-Version **1.1.0**, MIT licensed (see [license notice](LICENSE-NOTICE.md)). It is not yet published to npm. From the repository:
+Version **1.1.1**, MIT licensed (see [license notice](LICENSE-NOTICE.md)). It is not yet published to npm. From the repository:
 
 ```sh
 npm run sdk:pack
 # In another application, install the resulting archive:
-npm install /absolute/path/to/supacms-client-1.1.0.tgz
+npm install /absolute/path/to/supacms-client-1.1.1.tgz
 ```
 
 Requires Node 22+ on servers, or a modern browser with fetch and AbortController. ESM and TypeScript declarations are included. Astro adapters are verified with Astro 7; TanStack Query with v5; the Next helper follows the current App Router APIs. No CommonJS build is provided.

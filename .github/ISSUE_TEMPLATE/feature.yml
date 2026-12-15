@@ -1,0 +1,17 @@
+name: Feature request
+description: Describe a workflow you want to improve.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who is trying to do what?
+      description: Include the current workaround and where it falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a successful result look like?
+      description: Mention any permissions, review or publishing constraints.
+    validations:
+      required: true

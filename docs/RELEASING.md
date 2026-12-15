@@ -1,6 +1,6 @@
 # Prepare and distribute a release
 
-Requires Node.js 22+, npm, Python 3 for deterministic tar assembly, and `tar` for clean-install verification. From the source root:
+Requires Node.js 22.23.4+ (Node 24 recommended), npm, Python 3 for deterministic tar assembly, and `tar` for clean-install verification. From the source root:
 
 ```sh
 npm ci
@@ -18,8 +18,8 @@ npm run release:verify
 ## Candidate contents
 
 - `supacms-source.tar.gz`: API, migrations, runtime-role SQL, SDK source, tests, docs, skills and local examples.
-- `supacms-client-1.1.0.tgz`: installable SDK with framework adapters.
-- `supacms-mcp-1.1.0.tgz`: installable MCP stdio launcher (`npm run mcp:pack`).
+- `supacms-client-1.1.1.tgz`: installable SDK with framework adapters.
+- `supacms-mcp-1.1.1.tgz`: installable MCP stdio launcher (`npm run mcp:pack`).
 - `supacms-agent-kit.tar.gz`: complete portable skill folders and recipes.
 - `openapi.json`, `release-manifest.json`, `SHA256SUMS`.
 

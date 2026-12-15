@@ -1,4 +1,5 @@
 ---
+import StoryCard from '../../components/StoryCard.astro';
 import Shell from '../../layouts/Shell.astro';
 import {getLiveEntry,getLiveCollection} from 'astro:content';
 import {liveResult} from '../../lib/live';
@@ -14,4 +15,9 @@ if(loaded.error)return loaded.error;
 const {entry,stories,context}=loaded.data;
 if(entry.data._cms.redirect&&entry.data._cms.path&&entry.data._cms.path.startsWith('/')&&!entry.data._cms.path.startsWith('//'))return Astro.redirect(entry.data._cms.path,307);
 ---
-<Shell title={String(entry.data.name)} previewState={context} watched={[entry.id,...stories.map(s=>s.id)]}><div class="page-heading"><div><span class="eyebrow">CONTRIBUTOR</span><h1>{String(entry.data.name)}</h1><p class="intro">{String(entry.data.bio)}</p></div></div><div class="story-grid">{stories.map(s=><article class="story-card"><span class="chapter">{String(s.data.category)}</span><h2><a href={String(s.data.route)}>{String(s.data.title)}</a></h2><p>{String(s.data.summary)}</p></article>)}</div></Shell>
+<Shell title={entry.data.name} previewState={context} watched={[entry.id,...stories.map(s=>s.id)]}>
+  <div class="page-heading">
+    <div><span class="eyebrow">Contributor</span><h1>{entry.data.name}</h1><p class="intro">{entry.data.bio}</p></div>
+  </div>
+  <div class="story-grid">{stories.map(story=><StoryCard entry={story}/>)}</div>
+</Shell>

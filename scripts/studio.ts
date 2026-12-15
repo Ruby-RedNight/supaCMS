@@ -459,7 +459,12 @@ app.get('*', async c => {
 });
 const scheduler = startScheduler(db);
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, () =>
-  console.log('Studio demo (temporary data): ' + origin),
+  console.log([
+    'Studio demo (temporary data): ' + origin,
+    'Edit your first story: ' + origin + '/#entry=story-1',
+    'Change the title → Save draft → Changes → Publish.',
+    'Only this local project changes. Ctrl+C discards the demo.',
+  ].join('\n')),
 );
 const closeCollaboration = attachCollaboration(server, db, {
   origins: [],

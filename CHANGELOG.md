@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 — Self-hosted developer preview
+
+- Run `npm run preview` from a fresh checkout to install dependencies and edit a sample article with embedded PostgreSQL.
+- Fieldnotes uses Astro 7.5.1, locally served fonts, illustrated articles and subject filters. The seed preserves existing stories. The auto-authenticated workshop remains local only.
+- Studio now builds against its linked SDK before CI checks the demo scripts. Release verification uses the same dependency setup as the walkthrough.
+- Added contribution and private disclosure instructions. No database migration is required from 1.1.0. Hosted deployment validation remains separate.
+
 ## 1.1.0
 
 - **Studio** adds a dashboard, command palette, collection views, a schema editor, bulk actions, release calendar, translations, discussions, media cropping and revision comparisons.

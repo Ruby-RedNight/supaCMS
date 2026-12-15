@@ -4,11 +4,10 @@ Studio is an optional React editor for the management API. It runs separately fr
 
 ## Run the demo
 
-From the repository root with Node 22.12+ and root and client dependencies installed, run
+From the repository root with Node 22.23.4+ (Node 24 recommended), run
 
 ```sh
-npm ci --prefix packages/studio
-npm run studio
+npm run preview
 ```
 
 Open http://127.0.0.1:4312 and choose an article from Home. Edit a headline in the form, click an illustrated cover to change it, and save a draft. Compare the saved draft with the published version under Changes. History restores a previous revision into a new draft. The demo uses a fresh in-memory PostgreSQL database. Its loopback server supplies a scoped demo identity and discards all data when stopped. Keep the demo on loopback.

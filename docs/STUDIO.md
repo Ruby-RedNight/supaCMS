@@ -1,12 +1,9 @@
 # Edit a real page with Studio
 
-Try an editorial workflow in Ridgeline, a disposable local site included in the supaCMS 1.1.0 source archive. Use Node 22.12+ and npm. Extract the archive, open the supacms directory and run these commands.
+Try an editorial workflow in Ridgeline, a disposable local site included in the supaCMS 1.1.1 source archive. Use Node 22.23.4+ (Node 24 recommended) and npm. Extract the archive, open the supacms directory and run these commands.
 
 ```sh
-npm ci
-npm ci --prefix packages/client
-npm ci --prefix packages/studio
-npm run studio
+npm run preview
 ```
 
 Open the address printed by the server. The default is http://127.0.0.1:4312. Each process has a separate in-memory project. Use Navigation → View published site to open the matching site, even when another demo is running. Keep this automatically authenticated server on loopback. It discards its data when stopped.

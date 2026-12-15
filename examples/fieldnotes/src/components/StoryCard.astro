@@ -1,0 +1,15 @@
+---
+import type {z} from 'astro/zod';
+import type {storySchema} from '../lib/schemas';
+import {cover} from '../lib/prints';
+const {entry} = Astro.props as {entry:{id:string,data:z.infer<typeof storySchema>}};
+const {data} = entry;
+---
+<article class="teaser">
+  <a href={data.route}>
+    <img src={cover(entry.id)} alt="" width="1000" height="600"/>
+    <div class="byline">{data.category}<span>{data.meta.readingTime} min read</span></div>
+    <h2>{data.title}</h2>
+  </a>
+  <p>{data.summary}</p>
+</article>

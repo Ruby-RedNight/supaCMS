@@ -2,7 +2,27 @@
 
 supaCMS is a self-hosted CMS for Supabase. Editors can work in Studio or on a live preview of their site. Your own tools can inspect the same schemas, propose changes through HTTP or MCP, and leave publication to a reviewer.
 
-[Try Studio and build a page](docs/STUDIO.md) · [Connect an existing site](docs/DEMO-PORTABILITY.md) · [What changed in 1.1](CHANGELOG.md#110)
+## Try the developer preview
+
+With Node.js 22.23.4+ (Node 24 recommended) and npm, open the cloned repository or the extracted source archive and run
+
+```sh
+npm run preview
+```
+
+This installs the locked dependencies, builds Studio and starts a disposable project on your computer. No Docker, API keys or Supabase account required. After the first setup, use `npm run studio` to start another session without reinstalling.
+
+1. Open [A slower kind of travel](http://127.0.0.1:4312/#entry=story-1) when the server prints its address.
+2. Change **Title** and select **Save draft**. Open **Changes** to compare it with the published page.
+3. Select **Publish**, then open **Navigation → View published site** to see the result.
+
+![Studio editing a Ridgeline article alongside its live preview](docs/studio.png)
+
+Stop with Ctrl+C to discard your changes. The demo supplies an editor identity automatically. Keep it on loopback. If port 4312 is busy, set `STUDIO_PORT` to another free port and follow the printed link.
+
+**Developer preview** · Intended for self-hosted evaluation. Hosted Supabase, restore procedures and sustained production traffic still need validation. Use [the persistent quickstart](docs/QUICKSTART.md) for your own project. Read [deployment requirements](docs/DEPLOYMENT.md) before connecting real data.
+
+[Contribute](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md) · [Try Studio and build a page](docs/STUDIO.md) · [Connect an existing site](docs/DEMO-PORTABILITY.md) · [Release notes](CHANGELOG.md)
 
 Releases can publish and unpublish at specified dates and times, with durable scheduling, cancellation, rescheduling, retries, and observable failures. The core also includes signed webhooks, pinned reusable components, validated references, Supabase Storage assets, model-scoped agent credentials, independent approvals, a typed TypeScript client, and an MCP server.
 
@@ -17,10 +37,10 @@ v1.0 adds per-model delivery policies (`public`, `authenticated` via Supabase Au
 - [Install and connect an agent](docs/QUICKSTART.md)
 - [Deploy the API, worker, and showcase bridge](docs/DEPLOYMENT.md)
 - [Current capabilities](docs/CAPABILITIES.md)
-- [Launch plan and remaining gates](docs/LAUNCH.md)
+- [Developer preview checklist](docs/PREVIEW.md)
 - [Prepare and verify a release](docs/RELEASING.md)
 
-`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). Install version 1.1.0 from the release archives. Studio ships in the source archive. The SDK and MCP launcher are also available as installable tarballs.
+`supaCMS` is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 RedNight LLC`; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md)). Install version 1.1.1 from the release archives. Studio ships in the source archive. The SDK and MCP launcher are also available as installable tarballs.
 
 ## Local development
 
@@ -347,7 +367,7 @@ const publicPage = await cms.request('get', '/v1/content/{id}', {
 
 Public reads omit the management token with `token: null`; preview reads provide their preview token. Dynamic content fields use the model’s JSON Schema at runtime. `CMSApiError` includes `status`, `code`, and `details`. Requests have a 30-second default timeout and reject redirects; pass an `AbortSignal` to override. Retries are explicit: reuse the same idempotency key and identical body after a transport interruption.
 
-Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-1.1.0.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
+Build the standalone launcher with `npm run mcp:pack`, install `dist/supacms-mcp-1.1.1.tgz` in a consumer directory, and configure its `supacms-mcp` executable with `CMS_URL` and an agent-specific `CMS_TOKEN`. It requires Node 22+ and no source checkout or tsx. See [package setup](packages/mcp/README.md). `npm run mcp:verify` tests a clean install over real stdio. The source launcher remains available for development.
 
 MCP tools are generated from the same OpenAPI contract, each under a stable semantic name defined in `src/mcp-groups.ts` (for example `propose_changeset`, `review_changeset`, `commit_changeset`, `publish_release`). `create_entry` accepts `body` and an optional `idempotency_key`; `get_entry` accepts `path: { id }`. When `idempotency_key` is omitted the MCP server generates a fresh key per call; pass your own to make a retry return the original result instead of writing twice. Tools expose required scopes and read/write annotations, validate their arguments, and return structured API errors. Every call goes through the HTTP API’s authorization and transaction rules. The MCP process never connects directly to Postgres or receives a Supabase service-role key. Preview-reading tools require an explicit `preview_token`.
 
@@ -400,4 +420,4 @@ npm run sdk:check
 npm run sdk:pack
 ```
 
-The archive is written to `dist/supacms-client-1.1.0.tgz`. It is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.
+The archive is written to `dist/supacms-client-1.1.1.tgz`. It is not published to npm. Fieldnotes uses the package through a local file dependency; rebuild the SDK after changing package source. Its [SDK demonstration](http://127.0.0.1:4321/sdk) exercises both Astro loaders. See the package README for framework examples and preview caching boundaries.

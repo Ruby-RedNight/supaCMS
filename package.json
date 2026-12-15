@@ -1,6 +1,6 @@
 {
   "name": "supacms",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,6 +9,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "preview": "npm run preview:setup && npm run studio",
+    "preview:setup": "npm ci --prefer-offline && npm ci --prefer-offline --prefix packages/client && npm ci --prefer-offline --prefix packages/studio",
     "dev": "node --import tsx src/server.ts",
     "dev:supabase": "node --import tsx scripts/dev-supabase.ts",
     "demo": "node --import tsx scripts/demo.ts",

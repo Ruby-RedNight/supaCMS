@@ -60,3 +60,18 @@ jobs:
 
       - name: Verify packaged MCP server
         run: npm run mcp:verify
+
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run preview:setup
+      - run: npm ci --prefix examples/fieldnotes
+      - run: npx playwright install --with-deps chromium
+      - run: npm run studio:test
+      - run: npm run test:astro
+      - run: npm run release:prepare
+      - run: npm run release:verify

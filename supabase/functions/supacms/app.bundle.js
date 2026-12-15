@@ -3835,7 +3835,7 @@ function failure(error) {
 }
 function createMcpServer(spec, client, _legacyModels = [], options = {}) {
   const server = new Server(
-    { name: "supacms", version: "1.1.0" },
+    { name: "supacms", version: "1.1.1" },
     { capabilities: { tools: { listChanged: true } } }
   );
   const ajv = new Ajv20202({ strict: false });
@@ -9563,7 +9563,7 @@ function createApp(db, options = {}) {
     return c.json({ error: { code: "internal_error", message: "Unexpected server error" } }, 500);
   });
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
-  app.get("/health", (c) => c.json({ status: "ok", version: "1.1.0" }));
+  app.get("/health", (c) => c.json({ status: "ok", version: "1.1.1" }));
   app.get("/ready", async (c) => {
     try {
       const result = await db.query("SELECT version FROM cms.delivery_version WHERE id=true");
@@ -9574,7 +9574,7 @@ function createApp(db, options = {}) {
       await db.query(
         "SELECT d.id, d.field, m.version, p.expires_at FROM cms.discussions d JOIN cms.discussion_messages m ON m.thread_id=d.id JOIN cms.entry_presence p ON p.entry_id=d.entry_id LIMIT 0"
       );
-      return c.json({ status: "ready", version: "1.1.0" });
+      return c.json({ status: "ready", version: "1.1.1" });
     } catch {
       return c.json({ status: "unavailable" }, 503);
     }
@@ -9614,7 +9614,7 @@ function createApp(db, options = {}) {
     openapi: "3.1.0",
     info: {
       title: "supaCMS",
-      version: "1.1.0",
+      version: "1.1.1",
       description: "Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords."
     },
     paths: router.orderedPaths(),

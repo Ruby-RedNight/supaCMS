@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "supaCMS",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "description": "Single-project content and preview API. Published delivery honors each model delivery level (public, authenticated, private). Schema profile: JSON Schema 2020-12, object root, local $defs only, no regex keywords."
   },
   "paths": {
