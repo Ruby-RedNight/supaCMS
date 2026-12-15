@@ -428,7 +428,7 @@ Preview references: [Sanity Visual Editing](https://github.com/sanity-io/visual-
 
 ## Showcase and CMS-powered demo
 
-The sibling `supacms-site` project contains the product showcase and Fieldnotes editorial demo. To seed its local CMS database and export published content, run `node --import tsx scripts/export-site.ts ../supacms-site` from this package. The script preserves existing records and drafts, publishes newly seeded records as a release, and exports only public content. Its persistent development database is `.showcase-data/`; no hosted Supabase project is needed or modified.
+The [website](website/README.md) contains the product showcase and Fieldnotes editorial demo. To seed its local CMS database and export published content, run `node --import tsx scripts/export-site.ts website` from this package. The script preserves existing records and drafts, publishes newly seeded records as a release, and exports only public content. Its persistent development database is `.showcase-data/`; no hosted Supabase project is needed or modified.
 
 The export command supports build-time snapshots. The current dogfood setup reads the CMS API at request time; see `DOGFOOD.md` for that integration. Its separate `content:refresh` command remains available for export workflows.
 

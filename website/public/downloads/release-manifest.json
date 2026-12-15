@@ -1,0 +1,13 @@
+{
+  "version": "1.1.1",
+  "channel": "self-hosted",
+  "licensing": "selected-see-LICENSE",
+  "artifacts": {
+    "supacms-source.tar.gz": "95ad368d6d63b31efeb28d502fac44aef916760c9c57a157bb6f8ab98a4356a3",
+    "supacms-client-1.1.1.tgz": "5de376f1fffe56c1e75c2f410ff7f98f441d4a2ed25e410e7da0b2866f98b5e5",
+    "supacms-mcp-1.1.1.tgz": "a5c309ad630004672357274374a04bd83ac90843920215b89857c40b6c8528cd",
+    "supacms-agent-kit.tar.gz": "33eec5a90fa03824b8447d7394eeb6e71dd4d2ad946fb2608a05f85194cab3e8",
+    "openapi.json": "2a1b8e34f30bbd277042451f8649d72d8d8a8f4f1d2cd7b29fd0e732feb0b408"
+  },
+  "verification": "Run npm run release:verify; hosted checks are separate. This manifest is not launch approval."
+}

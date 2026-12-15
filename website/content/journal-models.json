@@ -1,0 +1,438 @@
+[
+  {
+    "model_id": "journal-article",
+    "schema": {
+      "type": "object",
+      "required": [
+        "slug",
+        "title",
+        "summary",
+        "category",
+        "date",
+        "read_minutes",
+        "number",
+        "author",
+        "body"
+      ],
+      "properties": {
+        "body": {
+          "type": "object",
+          "required": [
+            "blocks"
+          ],
+          "properties": {
+            "blocks": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "text"
+                    ],
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "const": "paragraph"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "text"
+                    ],
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "const": "heading"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "text",
+                      "attribution"
+                    ],
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "const": "quote"
+                      },
+                      "attribution": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "title",
+                      "text"
+                    ],
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "const": "callout"
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "steps"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "flow"
+                      },
+                      "steps": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "maxItems": 5,
+                        "minItems": 2
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "maxItems": 24,
+              "minItems": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string",
+          "x-cms-path": true
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "author": {
+          "type": "string",
+          "x-cms-reference": "journal-author"
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "_type",
+                  "kind",
+                  "entry"
+                ],
+                "properties": {
+                  "_key": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "internal"
+                  },
+                  "_type": {
+                    "const": "link"
+                  },
+                  "entry": {
+                    "type": "string"
+                  },
+                  "fragment": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "_type",
+                  "kind",
+                  "href"
+                ],
+                "properties": {
+                  "_key": {
+                    "type": "string"
+                  },
+                  "href": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "external"
+                  },
+                  "_type": {
+                    "const": "link"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ],
+            "x-cms-link": {
+              "models": [
+                "journal-article"
+              ]
+            }
+          },
+          "maxItems": 5
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "enum": [
+            "Architecture",
+            "Workflow",
+            "Engineering"
+          ]
+        },
+        "read_minutes": {
+          "type": "integer",
+          "maximum": 60,
+          "minimum": 1
+        },
+        "reading_note": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "_type",
+              "_key",
+              "style",
+              "children",
+              "markDefs"
+            ],
+            "properties": {
+              "_key": {
+                "type": "string"
+              },
+              "_type": {
+                "const": "block"
+              },
+              "level": {
+                "type": "integer",
+                "maximum": 6,
+                "minimum": 1
+              },
+              "style": {
+                "enum": [
+                  "normal",
+                  "h1",
+                  "h2",
+                  "h3",
+                  "blockquote"
+                ]
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "_type",
+                    "_key",
+                    "text",
+                    "marks"
+                  ],
+                  "properties": {
+                    "_key": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "_type": {
+                      "const": "span"
+                    },
+                    "marks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 1000
+              },
+              "listItem": {
+                "enum": [
+                  "bullet",
+                  "number"
+                ]
+              },
+              "markDefs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "_type",
+                        "kind",
+                        "entry"
+                      ],
+                      "properties": {
+                        "_key": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "internal"
+                        },
+                        "_type": {
+                          "const": "link"
+                        },
+                        "entry": {
+                          "type": "string"
+                        },
+                        "fragment": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "_type",
+                        "kind",
+                        "href"
+                      ],
+                      "properties": {
+                        "_key": {
+                          "type": "string"
+                        },
+                        "href": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "const": "external"
+                        },
+                        "_type": {
+                          "const": "link"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ],
+                  "x-cms-link": true
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxItems": 500,
+          "x-cms-richtext": true
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "model_id": "journal-author",
+    "schema": {
+      "type": "object",
+      "required": [
+        "name",
+        "role",
+        "initials"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "initials": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "model_id": "journal-site",
+    "schema": {
+      "type": "object",
+      "required": [
+        "name",
+        "tagline",
+        "description",
+        "issue",
+        "featured"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "issue": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tagline": {
+          "type": "string",
+          "minLength": 1
+        },
+        "featured": {
+          "type": "string",
+          "x-cms-reference": "journal-article"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

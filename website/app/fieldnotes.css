@@ -1,0 +1,496 @@
+.journal {
+  --background: light-dark(#faf8ef, #0e2222);
+  --foreground: light-dark(#112f30, #faf4df);
+  --primary: light-dark(#086657, #87e2c8);
+  --journal-line: light-dark(#c4cabe, #3c5552);
+  --journal-panel: light-dark(#edf1e7, #193433);
+  --journal-muted: light-dark(#526461, #bdcbc3);
+  --fn-page: light-dark(#fffefa, #132c2b);
+  --fn-accent: light-dark(#a44323, #ffac80);
+  --fn-serif: Georgia, 'Times New Roman', serif;
+}
+.journal .demo-ribbon {
+  padding: 0;
+  background: #0d3031;
+  color: #f7f5df;
+}
+.demo-ribbon .journal-wrap,
+.fn-switch,
+.fn-switch > fieldset,
+.fn-panel header,
+.fn-actions,
+.fn-trace > div:first-child,
+.fn-more header,
+.fn-reading > a,
+.fn-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.demo-ribbon .journal-wrap {
+  min-height: 48px;
+  font-size: 13px;
+}
+.demo-ribbon .docs-theme {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.demo-ribbon .docs-theme label:has(:checked) {
+  background: #315653;
+  color: #fff;
+}
+.demo-ribbon .docs-theme label:hover {
+  background: #234746;
+}
+.journal .demo-ribbon a:hover {
+  color: white;
+  text-decoration: underline;
+}
+.journal .journal-nav {
+  height: auto;
+  min-height: 102px;
+  border-bottom: 2px solid currentColor;
+  gap: 20px;
+}
+.journal .journal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  font: 700 clamp(42px, 4.5vw, 62px)/1 var(--fn-serif);
+  letter-spacing: -0.065em;
+}
+.journal .journal-nav nav {
+  gap: clamp(15px, 2.4vw, 32px);
+  font-weight: 550;
+}
+.journal .journal-nav nav a {
+  display: inline-flex;
+  min-height: 34px;
+}
+.journal .journal-nav nav a:last-child {
+  border-left: 1px solid var(--journal-line);
+  padding-left: 24px;
+  color: var(--primary);
+}
+.fn-kicker {
+  font-size: 14px;
+  margin: 23px 0;
+}
+.fn-kicker > span,
+.fn-kicker p span,
+.fn-switch > span,
+.fn-caption,
+.fn-more article span {
+  color: var(--journal-muted);
+}
+.fn-kicker a,
+.fn-panel .fn-return {
+  display: none;
+}
+.fn-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(385px, 1fr);
+  gap: clamp(32px, 5vw, 78px);
+  align-items: start;
+  scroll-margin-top: 15px;
+}
+.fn-proof,
+.fn-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 12px;
+}
+.fn-switch {
+  margin-bottom: 15px;
+  font-size: 13px;
+}
+.fn-switch > fieldset {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--journal-panel);
+}
+.fn-spread button,
+.fn-proof a,
+.fn-more header a,
+.fn-reading a span,
+.journal .fn-source-link,
+.fn-inspect a,
+.fn-safe {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 550;
+}
+.fn-spread button {
+  font-size: 14px;
+  color: var(--primary);
+  padding: 7px 0;
+  cursor: pointer;
+}
+.fn-switch button {
+  border-radius: 6px;
+  padding: 8px 14px;
+  color: var(--journal-muted);
+}
+.fn-switch button[aria-pressed='true'],
+.fn-actions .fn-primary {
+  color: var(--fn-page);
+  background: var(--foreground);
+}
+.fn-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.15;
+  object-fit: cover;
+  object-position: 50% 39%;
+}
+.fn-caption {
+  margin: 20px 0 9px;
+  font-size: 14px;
+}
+.fn-caption span,
+.fn-more article span {
+  color: var(--fn-accent);
+  font-weight: 600;
+}
+.fn-proof h1,
+.fn-panel h2,
+.fn-more h2,
+.fn-reading h2,
+.fn-more h3,
+.fn-reading h3,
+.journal .colophon h2 {
+  font: normal clamp(44px, 4.75vw, 72px)/1 var(--fn-serif);
+  letter-spacing: -0.048em;
+  text-wrap: balance;
+}
+.fn-proof > p {
+  font: normal clamp(19px, 1.75vw, 25px)/1.35 var(--fn-serif);
+  color: var(--journal-muted);
+  margin: 15px 0 20px;
+  max-width: 52ch;
+}
+.fn-proof a,
+.fn-more header a,
+.fn-reading a span,
+.journal .fn-source-link,
+.fn-inspect a,
+.fn-panel .fn-return {
+  font-size: 14px;
+  color: var(--primary);
+  border-bottom: 1px solid currentColor;
+  padding: 0 0 3px;
+}
+.fn-panel {
+  background: var(--fn-page);
+  border: 1px solid var(--journal-line);
+  padding: clamp(20px, 2.4vw, 34px);
+  border-radius: 10px;
+  box-shadow: 0 5px 14px #0e302b06;
+}
+.fn-panel h2,
+.fn-more h2,
+.fn-reading h2 {
+  font-size: clamp(30px, 2.65vw, 40px);
+}
+.fn-panel header button,
+.fn-safe {
+  font-size: 13px;
+  color: var(--journal-muted);
+}
+.fn-safe {
+  margin-top: 9px;
+  font-weight: 400;
+}
+.fn-panel ol {
+  display: flex;
+  gap: 5px;
+  margin: 21px 0 14px;
+}
+.fn-panel ol li {
+  flex: 1;
+  border-top: 3px solid var(--journal-line);
+  padding-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--journal-muted);
+}
+.fn-panel ol .reached {
+  border-color: var(--primary);
+  font-weight: 600;
+  color: var(--primary);
+}
+.fn-panel output {
+  display: block;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.fn-fields {
+  display: grid;
+  gap: 13px;
+  margin-top: 18px;
+}
+.fn-fields label,
+.fn-diff strong {
+  font-weight: 600;
+  font-size: 13px;
+}
+.fn-fields input,
+.fn-fields textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--journal-line);
+  background: var(--background);
+  color: var(--foreground);
+  margin-top: 5px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  font:
+    400 16px/1.38 var(--font-geist-sans),
+    sans-serif;
+}
+.fn-fields textarea {
+  resize: vertical;
+  min-height: 83px;
+}
+.fn-fields :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.fn-actions {
+  margin: 17px 0 0;
+}
+.fn-actions .fn-primary {
+  padding: 12px 17px;
+  background: var(--primary);
+  border-radius: 6px;
+  margin-left: auto;
+}
+.fn-spread button:hover:not(:disabled),
+.fn-more a:hover h3,
+.fn-reading a:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.fn-actions .fn-primary:disabled {
+  cursor: not-allowed;
+  color: var(--journal-muted);
+  background: var(--journal-panel);
+}
+.fn-diff {
+  margin: 20px 0;
+  font: 19px/1.35 var(--fn-serif);
+}
+.fn-diff strong {
+  font-family: var(--font-geist-sans), sans-serif;
+  display: block;
+  margin: 15px 0 4px;
+  color: var(--primary);
+}
+.fn-diff p + p {
+  font-size: 16px;
+  color: var(--journal-muted);
+}
+.fn-trace {
+  margin-top: 21px;
+  border-top: 1px solid var(--journal-line);
+  padding-top: 13px;
+  font-size: 14px;
+}
+.fn-trace p,
+.fn-more article p,
+.fn-reading p {
+  color: var(--journal-muted);
+  line-height: 1.55;
+}
+.fn-inspect {
+  margin-top: 15px;
+}
+.fn-inspect strong {
+  display: block;
+  margin-top: 16px;
+}
+.fn-proof picture {
+  display: block;
+}
+.fn-inspect pre {
+  font:
+    13px/1.6 var(--font-geist-mono),
+    monospace;
+  margin: 8px 0 12px;
+  padding: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #102f30;
+  color: #daefdc;
+}
+.fn-inspect a {
+  margin-top: 12px;
+}
+.fn-more,
+.fn-reading {
+  margin-top: 64px;
+  border-top: 1px solid var(--foreground);
+  padding-top: 26px;
+}
+.fn-more > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  margin-top: 27px;
+}
+.fn-more article a {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  gap: 22px;
+}
+.fn-more img {
+  width: 100%;
+  aspect-ratio: 1/1.1;
+  object-fit: cover;
+}
+.fn-more article span {
+  font-size: 13px;
+}
+.fn-more h3,
+.fn-reading h3 {
+  font-size: clamp(25px, 2.2vw, 32px);
+  margin: 8px 0;
+}
+.fn-more h3 svg {
+  display: inline;
+}
+.fn-reading a {
+  margin-top: 16px;
+}
+.fn-reading a span {
+  flex-shrink: 0;
+}
+.journal .colophon {
+  margin-top: 70px;
+  padding: 46px 0 30px;
+  gap: 38px;
+}
+.journal .colophon h2 {
+  font-size: clamp(42px, 4.4vw, 60px);
+  max-width: 15ch;
+}
+.journal .fn-source-link {
+  margin-top: 24px;
+}
+@media (max-width: 1000px) {
+  .fn-more > div {
+    grid-template-columns: 1fr;
+  }
+  .fn-more article a {
+    grid-template-columns: 180px 1fr;
+  }
+  .fn-more img {
+    aspect-ratio: 1.5;
+  }
+  .journal .journal-wrap {
+    width: 92%;
+  }
+  .journal .journal-nav nav a:last-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@media (max-width: 850px) {
+  .fn-spread {
+    grid-template-columns: 1fr;
+    gap: 25px;
+  }
+  .fn-kicker > span,
+  .fn-kicker p span {
+    display: none;
+  }
+  .fn-kicker a,
+  .fn-panel .fn-return {
+    display: inline-block;
+    color: var(--primary);
+    font-weight: 550;
+  }
+  .fn-panel .fn-return {
+    margin-top: 18px;
+  }
+  .journal .journal-nav {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 18px 0 11px;
+  }
+  .journal .journal-nav nav {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .fn-kicker {
+    margin: 18px 0;
+  }
+  .fn-panel ol li {
+    font-size: 12px;
+  }
+  .fn-reading > a,
+  .fn-more header {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 540px) {
+  .demo-ribbon .journal-wrap > span {
+    display: none;
+  }
+  .fn-switch > span,
+  .fn-switch button,
+  .fn-caption {
+    font-size: 12px;
+  }
+  .fn-switch button {
+    padding: 9px 8px;
+    gap: 4px;
+  }
+  .fn-switch {
+    gap: 4px;
+  }
+  .fn-art {
+    aspect-ratio: 1.76;
+  }
+  .journal .journal-brand svg {
+    width: 38px;
+  }
+  .fn-more,
+  .fn-reading {
+    margin-top: 42px;
+  }
+  .fn-more article a {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .fn-more img {
+    aspect-ratio: 2.6;
+  }
+  .fn-panel {
+    padding: 17px;
+  }
+  .fn-actions {
+    gap: 5px;
+  }
+  .fn-actions button {
+    font-size: 13px;
+  }
+  .fn-actions .fn-primary {
+    padding: 12px;
+  }
+  .journal .journal-nav nav {
+    font-size: 12px;
+  }
+  .journal .journal-nav nav svg {
+    display: none;
+  }
+}

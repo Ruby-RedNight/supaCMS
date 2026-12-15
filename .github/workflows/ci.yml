@@ -75,3 +75,21 @@ jobs:
       - run: npm run test:astro
       - run: npm run release:prepare
       - run: npm run release:verify
+
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build:railway -- --include-downloads
+      - run: cd out/downloads && sha256sum -c SHA256SUMS

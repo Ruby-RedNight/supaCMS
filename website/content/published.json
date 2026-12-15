@@ -1,0 +1,362 @@
+{
+  "generated_at": "2026-09-08T01:49:20.071Z",
+  "source": "supaCMS published delivery API",
+  "mode": "build-time snapshot",
+  "records": [
+    {
+      "entry_id": "agents-need-contracts",
+      "revision": 2,
+      "model_id": "journal-article",
+      "model_version": 2,
+      "data": {
+        "body": {
+          "blocks": [
+            {
+              "text": "An agent does not need a smaller version of a content editor’s screen. It needs to know what it can read, what it can write, and what must be true before a change is accepted.",
+              "type": "paragraph"
+            },
+            {
+              "text": "Give every operation a clear shape",
+              "type": "heading"
+            },
+            {
+              "text": "Schemas describe content. OpenAPI describes the operations around it. A typed client and MCP tools can share that contract, so the same revision checks and permissions apply whichever client makes the request.",
+              "type": "paragraph"
+            },
+            {
+              "type": "flow",
+              "steps": [
+                "Discover",
+                "Read",
+                "Write",
+                "Validate"
+              ]
+            },
+            {
+              "text": "A drafting agent can receive permission for one model without receiving publication authority. Review and publication can belong to different identities. The rules are checked by the API rather than left as suggestions in a prompt.",
+              "type": "paragraph"
+            },
+            {
+              "text": "Retries should be boring",
+              "type": "heading"
+            },
+            {
+              "text": "Networks fail. A caller may not know whether the last write completed. An idempotency key lets it repeat the same request and receive the same result, rather than accidentally creating another revision.",
+              "type": "paragraph"
+            },
+            {
+              "text": "A good error is a next step the caller can understand.",
+              "type": "quote",
+              "attribution": "An API design principle"
+            },
+            {
+              "text": "Website ingestion can be another API client. It can propose models and content, then use the same validation, preview, and release workflow as any other author.",
+              "type": "callout",
+              "title": "Keep the core reusable"
+            }
+          ]
+        },
+        "date": "2026-09-07",
+        "slug": "agents-need-contracts",
+        "route": "/demo/agents-need-contracts",
+        "title": "Agents need contracts, too.",
+        "author": "fieldnotes-editors",
+        "number": "03",
+        "related": [
+          {
+            "kind": "internal",
+            "_type": "link",
+            "entry": "content-without-the-chrome"
+          },
+          {
+            "kind": "internal",
+            "_type": "link",
+            "entry": "publish-with-intent"
+          }
+        ],
+        "summary": "When software is your editor, clear boundaries become part of the user experience.",
+        "category": "Engineering",
+        "read_minutes": 4,
+        "reading_note": [
+          {
+            "_key": "reading-note",
+            "_type": "block",
+            "style": "normal",
+            "children": [
+              {
+                "_key": "intro",
+                "text": "Continue the conversation: ",
+                "_type": "span",
+                "marks": []
+              },
+              {
+                "_key": "link",
+                "text": "Content without the chrome",
+                "_type": "span",
+                "marks": [
+                  "next-story"
+                ]
+              }
+            ],
+            "markDefs": [
+              {
+                "_key": "next-story",
+                "kind": "internal",
+                "_type": "link",
+                "entry": "content-without-the-chrome"
+              }
+            ]
+          }
+        ]
+      },
+      "created_at": "2026-09-08T01:49:19.128Z"
+    },
+    {
+      "entry_id": "content-without-the-chrome",
+      "revision": 2,
+      "model_id": "journal-article",
+      "model_version": 2,
+      "data": {
+        "body": {
+          "blocks": [
+            {
+              "text": "A content management system should help you describe what matters. A headline. An author. A sequence of sections. Somewhere along the way, many systems started asking you to describe the software around those things instead.",
+              "type": "paragraph"
+            },
+            {
+              "text": "Fieldnotes is a small experiment in doing less. Every article on this site is structured data published through supaCMS. The type, spacing, and layout belong to this website. The content belongs to the CMS.",
+              "type": "paragraph"
+            },
+            {
+              "text": "Start with the shape, not the screen",
+              "type": "heading"
+            },
+            {
+              "text": "An article has a title, a summary, an author reference, and a list of blocks. A paragraph is one kind of block. A quote is another. Each shape has a schema, so an agent can discover exactly what to send before it writes anything.",
+              "type": "paragraph"
+            },
+            {
+              "type": "flow",
+              "steps": [
+                "Schema",
+                "Draft",
+                "Release",
+                "Website"
+              ]
+            },
+            {
+              "text": "That boundary is useful. We can redesign this page without migrating the article. We can publish the same article in a newsletter without scraping our own HTML. We can change the client without changing the source of truth.",
+              "type": "paragraph"
+            },
+            {
+              "text": "Keep the content structured. Keep the presentation free.",
+              "type": "quote",
+              "attribution": "The Fieldnotes approach"
+            },
+            {
+              "text": "A smaller API can carry more meaning",
+              "type": "heading"
+            },
+            {
+              "text": "The goal is not to accept an arbitrary blob and hope the frontend understands it. The goal is a few predictable operations, with explicit schemas and errors that point to the field that needs attention.",
+              "type": "paragraph"
+            },
+            {
+              "text": "The paragraph, quote, callout, and workflow blocks you are reading are rendered from the article’s published CMS record. Open its JSON below to see the content without the template.",
+              "type": "callout",
+              "title": "This page is the example"
+            }
+          ]
+        },
+        "date": "2026-09-07",
+        "slug": "content-without-the-chrome",
+        "route": "/demo/content-without-the-chrome",
+        "title": "Content without the chrome",
+        "author": "fieldnotes-editors",
+        "number": "01",
+        "related": [
+          {
+            "kind": "internal",
+            "_type": "link",
+            "entry": "publish-with-intent"
+          },
+          {
+            "kind": "internal",
+            "_type": "link",
+            "entry": "agents-need-contracts"
+          }
+        ],
+        "summary": "Why the next useful CMS might be the one that gets out of your way.",
+        "category": "Architecture",
+        "read_minutes": 5,
+        "reading_note": [
+          {
+            "_key": "reading-note",
+            "_type": "block",
+            "style": "normal",
+            "children": [
+              {
+                "_key": "intro",
+                "text": "Continue the conversation: ",
+                "_type": "span",
+                "marks": []
+              },
+              {
+                "_key": "link",
+                "text": "Publish with intent, not crossed fingers.",
+                "_type": "span",
+                "marks": [
+                  "next-story"
+                ]
+              }
+            ],
+            "markDefs": [
+              {
+                "_key": "next-story",
+                "kind": "internal",
+                "_type": "link",
+                "entry": "publish-with-intent"
+              }
+            ]
+          }
+        ]
+      },
+      "created_at": "2026-09-08T01:49:19.128Z"
+    },
+    {
+      "entry_id": "fieldnotes-editors",
+      "revision": 1,
+      "model_id": "journal-author",
+      "model_version": 1,
+      "data": {
+        "name": "Fieldnotes editors",
+        "role": "Notes from the build",
+        "initials": "FN"
+      },
+      "created_at": "2026-09-07T22:33:10.584Z"
+    },
+    {
+      "entry_id": "fieldnotes-home",
+      "revision": 1,
+      "model_id": "journal-site",
+      "model_version": 1,
+      "data": {
+        "name": "Fieldnotes",
+        "issue": "Volume 001 — September 2026",
+        "tagline": "On content, systems, and making less of a mess.",
+        "featured": "content-without-the-chrome",
+        "description": "A small publication about building for the web. Powered by supaCMS, with the content kept separate from the code."
+      },
+      "created_at": "2026-09-07T22:33:11.005Z"
+    },
+    {
+      "entry_id": "publish-with-intent",
+      "revision": 2,
+      "model_id": "journal-article",
+      "model_version": 2,
+      "data": {
+        "body": {
+          "blocks": [
+            {
+              "text": "“Publish” looks like a small action until it touches several pages, a shared author profile, and a homepage announcement. Those changes need to arrive together.",
+              "type": "paragraph"
+            },
+            {
+              "text": "Make the release explicit",
+              "type": "heading"
+            },
+            {
+              "text": "In supaCMS, a release selects exact entry revisions. You can continue editing while someone reviews that release. The new draft does not silently replace the revision under review.",
+              "type": "paragraph"
+            },
+            {
+              "type": "flow",
+              "steps": [
+                "Propose",
+                "Validate",
+                "Preview",
+                "Approve",
+                "Publish"
+              ]
+            },
+            {
+              "text": "The release also records the live revision it expects to replace. If another publication intervenes, the API rejects the stale release instead of overwriting someone else’s work.",
+              "type": "paragraph"
+            },
+            {
+              "text": "A preview should show what will ship, not whatever happens to be the latest draft.",
+              "type": "quote",
+              "attribution": "A release principle"
+            },
+            {
+              "text": "Dates are part of the content lifecycle",
+              "type": "heading"
+            },
+            {
+              "text": "A campaign can have a publication time and an expiration time. Workers apply those transitions at or after the scheduled instant, check authority again, and leave a visible failure when the release is no longer safe to apply.",
+              "type": "paragraph"
+            },
+            {
+              "text": "The CMS publication changes its delivery API. A static site such as Fieldnotes needs a content refresh and redeployment to show that change. A webhook can connect those two steps.",
+              "type": "callout",
+              "title": "A useful distinction"
+            }
+          ]
+        },
+        "date": "2026-09-07",
+        "slug": "publish-with-intent",
+        "route": "/demo/publish-with-intent",
+        "title": "Publish with intent, not crossed fingers.",
+        "author": "fieldnotes-editors",
+        "number": "02",
+        "related": [
+          {
+            "kind": "internal",
+            "_type": "link",
+            "entry": "content-without-the-chrome"
+          },
+          {
+            "kind": "internal",
+            "_type": "link",
+            "entry": "agents-need-contracts"
+          }
+        ],
+        "summary": "Drafts, previews, and exact revisions make a release something you can reason about.",
+        "category": "Workflow",
+        "read_minutes": 4,
+        "reading_note": [
+          {
+            "_key": "reading-note",
+            "_type": "block",
+            "style": "normal",
+            "children": [
+              {
+                "_key": "intro",
+                "text": "Continue the conversation: ",
+                "_type": "span",
+                "marks": []
+              },
+              {
+                "_key": "link",
+                "text": "Content without the chrome",
+                "_type": "span",
+                "marks": [
+                  "next-story"
+                ]
+              }
+            ],
+            "markDefs": [
+              {
+                "_key": "next-story",
+                "kind": "internal",
+                "_type": "link",
+                "entry": "content-without-the-chrome"
+              }
+            ]
+          }
+        ]
+      },
+      "created_at": "2026-09-08T01:49:19.128Z"
+    }
+  ]
+}

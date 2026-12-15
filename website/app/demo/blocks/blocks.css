@@ -1,0 +1,32 @@
+.block-example {
+  max-width: 58rem;
+  margin: 2.5rem auto;
+  --supacms-gap: 2.4rem;
+  --supacms-accent: var(--primary);
+  --supacms-button-text: var(--background);
+  --supacms-slide-ratio: 2;
+}
+.block-example nav {
+  border-block: 1px solid var(--journal-line);
+  font-weight: 550;
+}
+.block-example h2 {
+  font-size: clamp(1.5rem, 3vw, 2.5rem);
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin-bottom: 1rem;
+}
+.block-example [data-site-block='carousel'] [data-controls] button {
+  background: #123d34;
+  color: white;
+}
+.block-example [data-site-block='cta'] section {
+  background: var(--journal-panel);
+  padding: clamp(1rem, 4vw, 3rem);
+  border-radius: 1rem;
+}
+.block-example p {
+  line-height: 1.6;
+  max-width: 62ch;
+  margin-bottom: 1rem;
+}
