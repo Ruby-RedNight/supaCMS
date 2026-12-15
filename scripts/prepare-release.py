@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'dist' / 'release'
-DIRECTORIES = ('.github/ISSUE_TEMPLATE', 'src', 'scripts', 'migrations', 'ops', 'supabase', 'fixtures', 'tests', 'evals', 'docs', 'agent-kit')
+DIRECTORIES = ('.github/ISSUE_TEMPLATE', 'bin', 'src', 'scripts', 'migrations', 'ops', 'supabase', 'fixtures', 'tests', 'evals', 'docs', 'agent-kit')
 FILES = ('package.json', 'package-lock.json', 'tsconfig.json', 'playwright.config.ts', '.env.example', '.gitignore', '.prettierrc.json', '.prettierignore', 'Dockerfile', '.dockerignore', 'openapi.json')
 EXCLUDED = {'node_modules', 'dist', 'test-results', 'playwright-report', '.git', '.astro', '.data', '.local-logs', '__pycache__', '.DS_Store'}
 
@@ -47,7 +47,7 @@ def archive(source, output, prefix):
             data = path.read_bytes()
             info = tarfile.TarInfo(str(Path(prefix) / path.relative_to(source)))
             info.size = len(data)
-            info.mode = 0o644
+            info.mode = 0o755 if path.name == 'supacms.mjs' else 0o644
             info.mtime = 0
             tar.addfile(info, io.BytesIO(data))
 

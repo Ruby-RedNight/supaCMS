@@ -44,6 +44,25 @@ Choose Publish or Schedule to name a release and review the saved revisions toge
 
 In the editor, open Publishing options next to Publish to view the published version in Studio, schedule publication, stage a release or unpublish. Save draft changes first.
 
+## Sign in with Supabase Auth
+
+Use the email address and password of a confirmed user in the project's **Authentication → Users** list. A project administrator must grant the user a CMS identity with `content:read` or admin access. See [the hosted setup guide](../../docs/HOSTED.md) for the first admin grant. A Supabase dashboard account alone does not grant editorial access.
+
+From a checkout with the preview dependencies installed, run
+
+```sh
+npm run studio:build
+STUDIO_AUTH=supabase node --env-file=/path/to/cms.env --import tsx scripts/studio.ts
+```
+
+The environment file needs only `CMS_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. For Edge Functions, use the complete API base ending in `/functions/v1/supacms`. This server listens on loopback. It forwards CMS requests using the editor's JWT and does not use any bootstrap credential in the file. It serves HTTP editing only. For WebSocket collaboration use a Node CMS with the Vite configuration below.
+
+Open http://127.0.0.1:4312 and sign in. Administrators start in **Content models** when a project has no models. Choose **New model**, enter a model name and ID, then add at least one field. Choose **Create model**. On subsequent visits, Studio opens Home.
+
+The client refreshes tokens in memory. Reloading or closing the tab discards the session. **Sign out** ends this session only. To remove CMS access, revoke the mapped identity in Settings.
+
+For a separately built Studio, set `VITE_CMS_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` together and allow the exact Studio origin in your CMS CORS configuration. All Vite variables are public. Never place access tokens, service keys or database passwords there.
+
 ## Connect to an existing API
 
 Apply pending migrations with `npm run migrate` using the configured database owner before upgrading the API. Migration 002 adds discussion tables. Migration 003 adds field anchors and short-lived presence sessions. Start the CMS with the exact Vite origin on its CORS allowlist, for example `CORS_ALLOWED_ORIGINS=http://localhost:5173 npm run dev`. In another terminal run

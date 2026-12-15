@@ -1,5 +1,5 @@
 -- Drive supaCMS scheduled publication, expiration and webhook delivery from inside Supabase:
--- pg_cron calls the Edge Function tick once a minute through pg_net. No external worker needed.
+-- pg_cron checks each minute and calls the Edge Function through pg_net only for due work. No external worker needed.
 --
 -- Prerequisites (run once, as the project owner, in the SQL editor):
 --   1. Deploy the function:  supabase functions deploy supacms --no-verify-jwt
@@ -29,6 +29,18 @@ select cron.schedule(
     ),
     body := '{}'::jsonb,
     timeout_milliseconds := 25000
+  )
+  -- Match the worker's eligibility checks. Claiming and retries stay in the worker.
+  WHERE EXISTS (
+    SELECT 1 FROM cms.release_schedules
+    WHERE status = 'scheduled' AND scheduled_for <= now() AND next_attempt_at <= now()
+  ) OR EXISTS (
+    SELECT 1 FROM cms.release_expirations
+    WHERE status = 'scheduled' AND scheduled_for <= now() AND next_attempt_at <= now()
+  ) OR EXISTS (
+    SELECT 1 FROM cms.deliveries d JOIN cms.webhooks w ON w.id = d.webhook_id
+    WHERE d.state = 'pending' AND w.enabled AND d.next_attempt_at <= now()
+      AND (d.lease_until IS NULL OR d.lease_until < now())
   );
   $$
 );

@@ -1,5 +1,7 @@
 # Edit a real page with Studio
 
+For a persistent project, [sign in with Supabase Auth](../packages/studio/README.md#sign-in-with-supabase-auth). The preview below opens a temporary workspace with a built-in editor.
+
 Try an editorial workflow in Ridgeline, a disposable local site included in the supaCMS 1.1.1 source archive. Use Node 22.23.4+ (Node 24 recommended) and npm. Extract the archive, open the supacms directory and run these commands.
 
 ```sh

@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "An API-first content layer for Supabase",
+  "description": "The editorial layer for Supabase",
   "engines": {
     "node": ">=22"
   },
@@ -53,7 +53,12 @@
     "studio:build": "npm run sdk:build && npm run build --prefix packages/studio",
     "studio": "npm run studio:build && node --import tsx scripts/studio.ts",
     "studio:dev": "npm run sdk:build && npm run dev --prefix packages/studio",
-    "studio:test": "npm run studio:build && playwright test --config packages/studio/playwright.config.ts"
+    "studio:test": "npm run studio:build && playwright test --config packages/studio/playwright.config.ts",
+    "supabase:free": "node --env-file-if-exists=.env.supacms --import tsx scripts/supabase-free.ts",
+    "verify:hosted": "node --env-file-if-exists=.env.supacms --import tsx scripts/verify-hosted.ts",
+    "cli:pack": "node scripts/pack-cli.mjs",
+    "fieldnotes:setup": "npm ci --prefer-offline && npm ci --prefer-offline --prefix packages/client && npm ci --prefer-offline --prefix examples/fieldnotes",
+    "fieldnotes": "npm run sdk:build && node --import tsx scripts/fieldnotes.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -81,5 +86,8 @@
     "prettier": "^3.10.2",
     "supabase": "^2.117.0",
     "typescript": "^5.9.3"
+  },
+  "bin": {
+    "supacms": "bin/supacms.mjs"
   }
 }

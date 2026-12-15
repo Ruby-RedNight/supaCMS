@@ -25,6 +25,15 @@ import { attachCollaboration } from '../src/collaboration.js';
 import { issueToken } from '../src/auth.js';
 import { connect, migrate } from '../src/db.js';
 
+import { startConnectedStudio } from '../packages/studio/server.js';
+
+if (process.env.STUDIO_AUTH === 'supabase') {
+  startConnectedStudio(Number(process.env.STUDIO_PORT || 4312));
+} else {
+  await startDemo();
+}
+
+async function startDemo() {
 const db = await connect();
 await migrate(db);
 
@@ -479,3 +488,4 @@ for (const signal of ['SIGTERM', 'SIGINT'])
       process.exit(0);
     });
   });
+}

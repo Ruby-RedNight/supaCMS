@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
 import type { ContentPolicy } from './policies.js';
 import type { Sql } from './db.js';
-import { LOCAL_SUPABASE_GATEWAY_URL } from './edge-config.js';
+import { defaultApiKey, LOCAL_SUPABASE_GATEWAY_URL } from './edge-config.js';
 import { ApiError } from './errors.js';
 import { hash } from './pure.js';
 
@@ -198,7 +198,10 @@ let authClientKey: string | undefined;
 
 export const verifySupabaseToken: IdentityVerifier = async token => {
   const url = process.env.SUPABASE_URL?.replace(/\/$/, '');
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY;
+  const key =
+    process.env.SUPABASE_PUBLISHABLE_KEY ??
+    defaultApiKey(process.env.SUPABASE_PUBLISHABLE_KEYS) ??
+    process.env.SUPABASE_ANON_KEY;
   if (!url || !key) {
     return null;
   }

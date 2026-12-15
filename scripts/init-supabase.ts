@@ -147,9 +147,10 @@ function supabaseApi(env: Record<string, string | undefined>, transport: typeof 
   return async (method: string, path: string, body?: unknown) => {
     const response = await transport(`${url}${path}`, {
       method,
+      redirect: 'error',
       headers: {
         apikey: key,
-        Authorization: `Bearer ${key}`,
+        ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -216,7 +217,21 @@ async function ensureBucket(api: Api, name: string, create: boolean) {
   return 'created' as const;
 }
 
-async function lookupUserByEmail(api: Api, email: string): Promise<string> {
+export async function confirmedAdmin(
+  project: string,
+  key: string,
+  email: string,
+  transport = fetch,
+) {
+  const api = supabaseApi({ SUPABASE_URL: project, SUPABASE_SERVICE_ROLE_KEY: key }, transport)!;
+  return lookupUserByEmail(api, email, true);
+}
+
+async function lookupUserByEmail(
+  api: Api,
+  email: string,
+  requireConfirmation = false,
+): Promise<string> {
   const wanted = email.trim().toLowerCase();
   const matches: string[] = [];
   for (let page = 1; page <= 100; page++) {
@@ -225,6 +240,8 @@ async function lookupUserByEmail(api: Api, email: string): Promise<string> {
     const users: any[] = Array.isArray(result.json?.users) ? result.json.users : [];
     for (const user of users) {
       if (typeof user?.email === 'string' && user.email.toLowerCase() === wanted) {
+        if (requireConfirmation && !user.email_confirmed_at)
+          throw new Error('Unconfirmed Supabase Auth user');
         matches.push(user.id);
       }
     }

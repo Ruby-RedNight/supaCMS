@@ -1,3 +1,4 @@
+import { defaultApiKey } from './edge-config.js';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from './db.js';
@@ -28,7 +29,8 @@ export function supabaseStorage(options?: {
   bucket?: string;
 }): StorageDriver | undefined {
   const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY || defaultApiKey(process.env.SUPABASE_SECRET_KEYS);
   const bucket = options?.bucket || process.env.SUPABASE_STORAGE_BUCKET;
   if (!url || !key || !bucket) {
     return;

@@ -1,3 +1,4 @@
+import { defaultApiKey } from './edge-config.js';
 import { hash } from './pure.js';
 import type { Sql } from './db.js';
 
@@ -45,7 +46,9 @@ export async function broadcastDeliveryVersion(
         method: 'POST',
         headers: {
           apikey: options.serviceRoleKey,
-          Authorization: `Bearer ${options.serviceRoleKey}`,
+          ...(options.serviceRoleKey.startsWith('sb_secret_')
+            ? {}
+            : { Authorization: `Bearer ${options.serviceRoleKey}` }),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -68,7 +71,10 @@ export function createRealtimeNotifier(
 ): RealtimeNotifier | undefined {
   const enabled = options.enabled ?? process.env.SUPABASE_REALTIME_ENABLED === 'true';
   const url = options.url ?? process.env.SUPABASE_URL;
-  const serviceRoleKey = options.serviceRoleKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey =
+    options.serviceRoleKey ??
+    process.env.SUPABASE_SERVICE_ROLE_KEY ??
+    defaultApiKey(process.env.SUPABASE_SECRET_KEYS);
   if (!enabled || !url || !serviceRoleKey) {
     return undefined;
   }

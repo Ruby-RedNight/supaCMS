@@ -2,9 +2,34 @@
 
 [Website](https://supacms-production.up.railway.app/) · [Try the browser demo](https://supacms-production.up.railway.app/#try) · [Documentation](https://supacms-production.up.railway.app/docs) · [API reference](https://supacms-production.up.railway.app/reference)
 
-supaCMS is a self-hosted CMS for Supabase. Editors can work in Studio or on a live preview of their site. Your own tools can inspect the same schemas, propose changes through HTTP or MCP, and leave publication to a reviewer.
+## The editorial layer for Supabase
 
-## Try the developer preview
+Give your team a place to draft, review and publish content in your Supabase project. Editors sign in with Supabase Auth. Developers keep the database, files and delivery API in their own infrastructure. supaCMS adds revision history, private previews, approval rules and scheduled releases.
+
+### Connect Studio
+
+In a current checkout with Node 22.23.4+ and npm, run
+
+```sh
+npm ci
+npx supacms init
+npx supacms studio
+```
+
+Choose a disposable demo, a local Supabase stack, an existing Supabase project or a new Free sandbox. The installer shows a plan before it changes Supabase. [Read the CLI guide](docs/CLI.md) for prerequisites and supported installation paths. The CLI is a source preview and has not been published on npm. Hosted validation is pending.
+
+### Publish an Astro journal
+
+[Fieldnotes](examples/fieldnotes/README.md) is a working reference application. Edit the cover, preview a private draft, approve a specific revision as a reviewer and watch the public journal change without a rebuild.
+
+```sh
+npm run fieldnotes:setup
+npm run fieldnotes
+```
+
+Open the [editor’s desk](http://127.0.0.1:4321/desk). The disposable exercise runs on loopback and uses two scoped identities. The same example also supports [persistent local Supabase](examples/fieldnotes/README.md#run-with-persistent-local-supabase).
+
+## Try the Ridgeline Studio demo
 
 With Node.js 22.23.4+ (Node 24 recommended) and npm, open the cloned repository or the extracted source archive and run
 
@@ -21,6 +46,8 @@ This installs the locked dependencies, builds Studio and starts a disposable pro
 ![Studio editing a Ridgeline article alongside its live preview](docs/studio.png)
 
 Stop with Ctrl+C to discard your changes. The demo supplies an editor identity automatically. Keep it on loopback. If port 4312 is busy, set `STUDIO_PORT` to another free port and follow the printed link.
+
+**Try Supabase Free** · [Create a dedicated hosted sandbox](docs/HOSTED.md) with `npm run supabase:free`. The setup includes Postgres, Auth integration, private Storage, Edge Functions, Realtime and optional scheduled publishing. Hosted validation is pending.
 
 **Developer preview** · Intended for self-hosted evaluation. Hosted Supabase, restore procedures and sustained production traffic still need validation. Use [the persistent quickstart](docs/QUICKSTART.md) for your own project. Read [deployment requirements](docs/DEPLOYMENT.md) before connecting real data.
 
@@ -122,7 +149,8 @@ supabase functions deploy supacms --no-verify-jwt
 
 - `npm run supabase:init` uses the owner `DATABASE_URL` to apply pending SQL files in `migrations/` and `ops/runtime-role.sql`. It sets the `supacms_runtime` password from `SUPACMS_RUNTIME_PASSWORD`, verifies or creates a private Storage bucket of at most 50 MiB, maps an Auth user to an admin identity, issues a one-time bootstrap token, and checks readiness. It is idempotent and never prints secrets.
 - The function serves `/health`, `/ready`, `/openapi.json`, `/mcp` and `/v1/*` under `/functions/v1/supacms/`, connects as `supacms_runtime` through the transaction pooler (`DATABASE_POOL_MAX` defaults to 3), and verifies Supabase Auth JWTs itself.
-- `ops/pg-cron-tick.sql` calls `POST /v1/internal/tick` every minute with a `WORKER_SECRET` read from Vault. Each tick drains up to 25 scheduled releases, expirations and webhook deliveries.
+- The Free setup installs `ops/realtime-delivery.sql` so Postgres broadcasts the final publication fingerprint directly through Realtime. This covers worker changes and multi-entry releases. See [native delivery and monitoring](docs/HOSTED.md#native-delivery-and-monitoring).
+- `ops/pg-cron-tick.sql` checks for due work every minute and calls `POST /v1/internal/tick` only when needed with a `WORKER_SECRET` read from Vault. Each tick drains up to 25 scheduled releases, expirations and webhook deliveries.
 - With `SUPACMS_REALTIME_ENABLED=true` on the function (`SUPABASE_REALTIME_ENABLED` on a Node server), publication changes broadcast `{ version }` (the same value as `GET /v1/content-version`) on topic `supacms:delivery`, event `delivery_version`, after commit. Polling remains the fallback.
 
 Full steps and the verification boundary are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#run-entirely-inside-supabase).

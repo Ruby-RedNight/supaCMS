@@ -54,6 +54,7 @@ try {
   {id:'fn-author',model:'fn-author',data:{name:'Test Author',bio:'An author',route:'/authors/test-author'}},
   {id:'fn-related',model:'fn-story',data:{...base,title:'Related story',route:'/journal/related'}},
   {id:'fn-story',model:'fn-story',data:story},
+  {id:'fn-design',model:'fn-story',data:{...base,title:'Original cover',route:'/journal/cover'}},
   {id:'fn-guide-preview',model:'fn-guide',data:{title:'Preview guide',summary:'Guide summary',chapter:'01',topic:'Preview',order:1,body}},
  ]) {
   await write('/v1/entries',entry);
@@ -61,6 +62,10 @@ try {
  }
  await write('/v1/entries/fn-story',{expected_revision:1,data:{...story,title:'First draft'}},'put');
  await write('/v1/preview-targets',{id:'astro',url:origin+'/api/preview/enter'});
+ const credentials={
+   editor:await issueToken(db,'fn-editor',['content:read','content:write','content:publish','preview:create'],['fn-story','fn-author']),
+   reviewer:await issueToken(db,'fn-reviewer',['content:read','content:approve'],['fn-story']),
+ };
  const env={...process.env,FIELDNOTES_FORM_TOKEN:formToken,FIELDNOTES_CMS_URL:cmsUrl,FIELDNOTES_ORIGIN:origin,HOST:'127.0.0.1',PORT:String(port)};
  async function run(args:string[]) {
   const child=spawn(process.execPath,args,{cwd,env,stdio:'inherit'});
@@ -68,7 +73,7 @@ try {
  }
  await run([astro,'check']);
  await run([astro,'build']);
- site=spawn(process.execPath,['dist/server/entry.mjs'],{cwd,env,stdio:['ignore','pipe','pipe']});
+ site=spawn(process.execPath,['dist/server/entry.mjs'],{cwd,env:{...env,FIELDNOTES_SESSION:JSON.stringify(credentials)},stdio:['ignore','pipe','pipe']});
  let output='';site.stdout!.on('data',data=>{output=(output+data).slice(-8000);});site.stderr!.on('data',data=>{output=(output+data).slice(-8000);});
  let ready=false;
  for(let i=0;i<100;i++) {
@@ -173,6 +178,34 @@ try {
  const exit=await fetch(origin+'/api/preview/exit',{method:'POST',headers:{origin,cookie:frozen.cookie},redirect:'manual'});
  assert.equal(exit.status,303);assert.match(exit.headers.get('set-cookie')!,/Max-Age=0/);
  console.log('✓ Publishing appears without rebuild; frozen views stay pinned; invalid/revoked previews fail closed; exit works');
+
+ await write('/v1/preview-targets',{id:'fieldnotes-astro',url:origin+'/api/preview/enter'});
+ const policy=await cms.raw('get','/v1/policy');
+ await write('/v1/policy',{expected_version:policy.version,require_approval:true},'put');
+ const desk=await browser.newPage({viewport:{width:375,height:840}});
+ desk.setDefaultTimeout(5000);
+ await desk.goto(origin+'/desk');
+ const click=(name:string)=>desk.getByRole('button',{name,exact:true}).click();
+ assert.ok(await desk.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const markup=await desk.content();
+ for(const secret of Object.values(credentials))assert.ok(!markup.includes(secret));
+ await desk.getByLabel('Headline').fill('A trail to the summit');
+ await click('Save draft');
+ await desk.getByRole('button',{name:'Send for review'}).waitFor();
+ const [proof]=await Promise.all([desk.waitForEvent('popup'),click('Preview draft ↗')]);
+ await proof.getByRole('heading',{name:'A trail to the summit',exact:true}).waitFor({timeout:5000});
+ await proof.close();
+ await click('Send for review');
+ await click('Approve revision');
+ await desk.getByRole('button',{name:'Publish cover'}).waitFor();
+ assert.match((await page('/')).html,/<h1[^>]*>Original cover<\/h1>/);
+ await click('Publish cover');
+ await desk.getByRole('link',{name:'View published journal'}).click();
+ await desk.getByRole('heading',{name:'A trail to the summit',exact:true}).waitFor();
+ assert.equal(await desk.locator('#preview-mount').count(),0);
+ assert.match((await page('/')).html,/<h1[^>]*>A trail to the summit<\/h1>/);
+ await desk.close();
+ console.log('✓ Mobile editor’s desk, separate reviewer, preview, publication and anonymous cover');
 } finally {
  await browser?.close();
  if(site&&site.exitCode===null){site.kill('SIGTERM');await once(site,'exit');}

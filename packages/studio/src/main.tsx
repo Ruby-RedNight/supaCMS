@@ -25,6 +25,8 @@ import { Explorer } from './explorer';
 import { Modal, ReleaseManager, Stage, type Intent } from './releases';
 import { ArrowLeft, Users, Settings } from 'lucide-react';
 
+import type { AuthConfig } from './sign-in';
+const SignIn = lazy(() => import('./sign-in').then(m => ({ default: m.SignIn })));
 const Editor = lazy(() => import('./editor').then(m => ({ default: m.Editor })));
 import { Landscape } from './landscape';
 import { type Actor, type Item, type Model, headline, errorText, statuses } from './types';
@@ -43,6 +45,7 @@ const Brand = () => (
   </strong>
 );
 type Session = {
+  email?: string;
   prettyPaths?: boolean;
   token?: string;
   client: SupaCMS;
@@ -51,6 +54,8 @@ type Session = {
   demo: boolean;
 };
 function App() {
+  const [auth, setAuth] = useState<AuthConfig>();
+  const [configError, setConfigError] = useState(false);
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState(''),
     [loading, setLoading] = useState(true);
@@ -69,13 +74,26 @@ function App() {
     }
   }
   useEffect(() => {
+    const url = import.meta.env.VITE_SUPABASE_URL,
+      key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    if (url || key) {
+      if (!url || !key || !import.meta.env.VITE_CMS_URL) setConfigError(true);
+      else setAuth({ url, key, endpoint });
+      return;
+    }
     if (import.meta.env.VITE_CMS_URL) {
       setLoading(false);
       return;
     }
     fetch('/studio-demo')
       .then(r => r.json())
-      .then(c => (c.demo ? connect(true, undefined, c.prettyPaths) : setLoading(false)))
+      .then(c =>
+        c.supabase
+          ? setAuth({ ...c.supabase, endpoint: location.origin })
+          : c.demo
+            ? connect(true, undefined, c.prettyPaths)
+            : setLoading(false),
+      )
       .catch(() => setLoading(false));
   }, []);
   const route = document.querySelector<HTMLMetaElement>('meta[name="supacms-page"]');
@@ -83,6 +101,24 @@ function App() {
     ? decodeURIComponent(route.content)
     : new URLSearchParams(location.search).get('demo-site');
 
+  if (configError)
+    return (
+      <main className="login" role="alert">
+        Configure Studio with the CMS URL, Supabase URL and publishable key.
+      </main>
+    );
+  if (auth)
+    return (
+      <Suspense fallback={<main className="login">Opening Studio…</main>}>
+        <SignIn config={auth}>
+          {editor => (
+            <LinkContext.Provider value={editor}>
+              <Workspace {...editor} />
+            </LinkContext.Provider>
+          )}
+        </SignIn>
+      </Suspense>
+    );
   if (session)
     return (
       <LinkContext.Provider value={session}>
@@ -129,6 +165,7 @@ function App() {
 }
 
 function Workspace({
+  email,
   token,
   client,
   actor,
@@ -139,7 +176,12 @@ function Workspace({
   const [models, setModels] = useState(initialModels);
   const [palette, toggle] = useState(false),
     [release, review] = useState<string>();
-  const [view, setView] = useState<View>('home');
+  const [view, setView] = useState<View>(
+    !initialModels.length &&
+      (actor.scopes.includes('admin') || actor.scopes.includes('schema:write'))
+      ? 'models'
+      : 'home',
+  );
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -434,7 +476,12 @@ function Workspace({
             <RefreshCw />
           </button>
           {!demo && (
-            <button className="icon mobileDisconnect" aria-label="Disconnect" onClick={logout}>
+            <button
+              className="icon mobileDisconnect"
+              aria-label={email ? 'Sign out' : 'Disconnect'}
+              title={email ? 'Sign out' : 'Disconnect'}
+              onClick={logout}
+            >
               <LogOut />
             </button>
           )}
@@ -478,10 +525,15 @@ function Workspace({
             <span className="avatar">{actor.id[0].toUpperCase()}</span>
             <div>
               <b>{actor.id}</b>
-              <small>{demo ? 'Local demo · temporary' : client.baseUrl.hostname}</small>
+              <small>{demo ? 'Local demo · temporary' : email || client.baseUrl.hostname}</small>
             </div>
             {!demo && (
-              <button className="icon" aria-label="Disconnect" onClick={logout}>
+              <button
+                className="icon"
+                aria-label={email ? 'Sign out' : 'Disconnect'}
+                title={email ? 'Sign out' : 'Disconnect'}
+                onClick={logout}
+              >
                 <LogOut />
               </button>
             )}
@@ -720,7 +772,7 @@ function Workspace({
           <span className="avatar">{actor.id[0].toUpperCase()}</span>
           <div>
             <b>{actor.id}</b>
-            <small>{demo ? 'Local demo · temporary' : client.baseUrl.hostname}</small>
+            <small>{demo ? 'Local demo · temporary' : email || client.baseUrl.hostname}</small>
           </div>
           {demo ? (
             <button
@@ -732,7 +784,12 @@ function Workspace({
               <RefreshCw />
             </button>
           ) : (
-            <button aria-label="Disconnect" className="icon" onClick={() => leave() && logout()}>
+            <button
+              aria-label={email ? 'Sign out' : 'Disconnect'}
+              title={email ? 'Sign out' : 'Disconnect'}
+              className="icon"
+              onClick={() => leave() && logout()}
+            >
               <LogOut />
             </button>
           )}

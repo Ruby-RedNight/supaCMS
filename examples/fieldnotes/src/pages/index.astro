@@ -37,6 +37,7 @@ const filterUrl = (subject:string) => {
       <div class="row">
         <a class="read" href={first.data.route}>Read the story <span aria-hidden="true">→</span></a>
         <span>{first.data.meta.readingTime} min read</span>
+        {first.id==='fn-design' && <a class="edit-cover" href="/desk">Edit this cover</a>}
       </div>
     </div>
   </section>}

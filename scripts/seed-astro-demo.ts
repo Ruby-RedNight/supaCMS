@@ -3,14 +3,19 @@ import {randomUUID} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {siteBlockRegistry,SupaCMS} from '../src/sdk.js';
 import {discoverLocalSupabase} from './init-supabase.js';
-const token=(await readFile('.dogfood-admin','utf8')).trim(),cms=new SupaCMS('http://127.0.0.1:4310',token);
+import {pathToFileURL} from 'node:url';
+
+export async function seedFieldnotes(url:string, token:string, origin:string, ephemeral=false){
+const cms=new SupaCMS(url,token);
 const write=(path:string,body:any,method='post')=>cms.raw(method,path,{body,idempotencyKey:randomUUID()});
 const exists=async(path:string)=>{try{return await cms.raw('get',path);}catch(e:any){if(e.status!==404)throw e;return null;}};
 const models=['fn-story','fn-author','fn-guide','fn-experiment'];
-let credentials:any;try{credentials=JSON.parse(await readFile('examples/fieldnotes/.credentials.json','utf8'));}catch{
+const path='examples/fieldnotes/.credentials.json';
+let credentials:any = ephemeral || !existsSync(path) ? null : JSON.parse(await readFile(path,'utf8'));
+if(!credentials){
  const suffix=Date.now().toString(36);credentials={};
  for(const [name,scopes] of Object.entries({editor:['content:read','content:write','content:publish','preview:create','asset:read','asset:write'],reviewer:['content:read','content:approve'],reader:['content:read']}))credentials[name]=(await cms.raw('post','/v1/credentials',{body:{id:`fn-${name}-${suffix}`,scopes,models}})).token;
- await writeFile('examples/fieldnotes/.credentials.json',JSON.stringify(credentials),{mode:0o600});
+ if(!ephemeral) await writeFile(path,JSON.stringify(credentials),{mode:0o600});
 }
 if(!(await exists('/v1/components')).items.some((x:any)=>x.id==='fn-meta'))await write('/v1/components',{id:'fn-meta',version:1,schema:{type:'object',properties:{readingTime:{type:'integer',minimum:1},edition:{type:'string'}},required:['readingTime','edition']}});
 const str={type:'string'};
@@ -21,7 +26,7 @@ const schemas:any={
  'fn-experiment':{type:'object',properties:{title:str,note:str,route:{...str,'x-cms-path':true}},required:['title']}
 };
 const current=(await cms.raw('get','/v1/models')).items;for(const name of models)if(!current.some((m:any)=>m.id===name))await write('/v1/models',{id:name,schema:schemas[name]});
-const editor=new SupaCMS('http://127.0.0.1:4310',credentials.editor), reviewer=new SupaCMS('http://127.0.0.1:4310',credentials.reviewer);
+const editor=new SupaCMS(url,credentials.editor), reviewer=new SupaCMS(url,credentials.reviewer);
 const block=(text:string,i=0)=>({_type:'block',_key:'b'+i,style:'normal',children:[{_type:'span',_key:'s'+i,text,marks:[]}],markDefs:[]});
 const records:any[]=[{id:'fn-mara',model:'fn-author',data:{name:'Mara Ellis',bio:'Editor at Fieldnotes. Writing about the systems behind good creative work.',route:'/authors/mara'}}];
 const readingBlocks = [
@@ -109,7 +114,7 @@ for(const [id,locale,title] of [['fn-language-en','en','Content travels well'],[
  await editor.raw('put','/v1/entries/{id}/locale',{path:{id},body:{locale,translation_key:'fn-language',expected_revision:1},idempotencyKey:randomUUID()});pending.push({entry:id,revision:1,expected_published_revision:null});
 }
 if(pending.length){const id='fn-seed-'+Date.now().toString(36);await editor.raw('post','/v1/releases',{body:{id,entries:pending},idempotencyKey:randomUUID()});await reviewer.raw('post','/v1/releases/{id}/approve',{path:{id},body:{},idempotencyKey:randomUUID()});await editor.raw('post','/v1/releases/{id}/publish',{path:{id},body:{},idempotencyKey:randomUUID()});}
-if(!(await cms.raw('get','/v1/preview-targets')).items.some((t:any)=>t.id==='fieldnotes-astro'))await write('/v1/preview-targets',{id:'fieldnotes-astro',url:'http://127.0.0.1:4321/api/preview/enter'});
+if(!(await cms.raw('get','/v1/preview-targets')).items.some((t:any)=>t.id==='fieldnotes-astro'))await write('/v1/preview-targets',{id:'fieldnotes-astro',url:origin+'/api/preview/enter'});
 console.log(`Astro Fieldnotes ready on real Supa CMS. Published ${pending.length} new records; existing records preserved.`);
 // v1.0: a public singleton and an authenticated-only model, managed with the admin credential.
 const v1Models=[
@@ -127,7 +132,7 @@ if(v1Pending.length){
  // Approval must come from a different identity than the release author, still active at publish.
  const approver=(await cms.raw('get','/v1/policy')).require_approval?await cms.raw('post','/v1/credentials',{body:{id:'fn-v1-approver-'+Date.now().toString(36),scopes:['content:read','content:approve'],models:['fn-settings','fn-member']},idempotencyKey:randomUUID()}):null;
  try{
-  if(approver)await new SupaCMS('http://127.0.0.1:4310',approver.token).raw('post','/v1/releases/{id}/approve',{path:{id},body:{},idempotencyKey:randomUUID()});
+  if(approver)await new SupaCMS(url,approver.token).raw('post','/v1/releases/{id}/approve',{path:{id},body:{},idempotencyKey:randomUUID()});
   await cms.raw('post','/v1/releases/{id}/publish',{path:{id},body:{},idempotencyKey:randomUUID()});
  }finally{if(approver)await cms.raw('delete','/v1/credentials/{id}',{path:{id:approver.id},idempotencyKey:randomUUID()});}
  console.log(`Published ${v1Pending.length} v1.0 records (fn-settings singleton, fn-member-note).`);
@@ -146,7 +151,7 @@ async function createAuthUser(prefix:string,env:{url:string;anon:string;service:
  return {user:data.user,config:{email,password,url:env.url,key:env.anon}};
 }
 // Provision local Auth users once; credentials stay in the ignored server-only file.
-if(!credentials.auth||!credentials.member){
+if(!ephemeral&&(!credentials.auth||!credentials.member)){
  const env=await supabaseEnv();
  if(!env?.url||!env.anon||!env.service)console.log('No local Supabase Auth found (.dogfood.env or `supabase status`); skipping Auth demo users.');
  else{
@@ -161,6 +166,13 @@ if(!credentials.auth||!credentials.member){
    credentials.member=(await createAuthUser('fieldnotes-member',env as any)).config;
    console.log('Local Supabase Auth member (no CMS grant) provisioned for the delivery-policy check.');
   }
-  await writeFile('examples/fieldnotes/.credentials.json',JSON.stringify(credentials),{mode:0o600});
+  if(!ephemeral) await writeFile(path,JSON.stringify(credentials),{mode:0o600});
  }
+}
+
+return credentials;
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+ await seedFieldnotes('http://127.0.0.1:4310',(await readFile('.dogfood-admin','utf8')).trim(),'http://127.0.0.1:4321');
 }

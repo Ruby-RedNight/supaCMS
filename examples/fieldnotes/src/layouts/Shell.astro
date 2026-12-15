@@ -2,7 +2,7 @@
 import '../styles/site.css';
 const {title='Fieldnotes',section='Journal',previewState=null,watched=[],inlineEntry=null,previewRevision=null}=Astro.props;
 ---
-<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><title>{title} · Fieldnotes</title><meta name="description" content="A living publication and hands-on Supa CMS workshop, built with Astro."/></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><title>{title} · Fieldnotes</title><meta name="description" content="A working journal built with Astro and supaCMS, the editorial layer for Supabase."/></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="mast">
   <a class="wordmark" href="/">
@@ -13,15 +13,15 @@ const {title='Fieldnotes',section='Journal',previewState=null,watched=[],inlineE
     </svg>Fieldnotes
   </a>
   <nav aria-label="Main">
-    {['Journal','Handbook','Workshop'].map(item=>
+    {['Journal','Handbook','Workshop','Desk'].map(item=>
       <a href={item==='Journal'?'/':'/'+item.toLowerCase()} aria-current={section===item?'page':undefined}>
-        {item}{item==='Workshop'&&<span aria-hidden="true">↗</span>}
+        {item}{item==='Desk'&&<span aria-hidden="true">↗</span>}
       </a>
     )}
   </nav>
 </header>
 <main id="main"><slot/></main>
-<footer><span>Fieldnotes / Made with Astro + Supa CMS</span><a href="/coverage">Feature ledger ↗</a><a href="/sdk">Client SDK ↗</a><a href="#main">Back to top ↑</a></footer>
+<footer><span>Fieldnotes / Made with Astro + supaCMS</span><a href="/coverage">Feature ledger ↗</a><a href="/sdk">Client SDK ↗</a><a href="#main">Back to top ↑</a></footer>
 {previewState&&<div id="preview-mount" data-inline={inlineEntry} data-context={JSON.stringify(previewState)} data-watched={JSON.stringify(watched)} data-revision={previewRevision}></div>}
 <script>
 const mount=document.getElementById('preview-mount');

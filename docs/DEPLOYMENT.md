@@ -1,5 +1,7 @@
 # Deploy one supaCMS project
 
+For a new disposable project, use the [Supabase Free setup and staging checks](HOSTED.md).
+
 This is the deployment recipe for supaCMS 1.1.1. There are two shapes:
 
 - **Entirely inside Supabase** (v1.0): the API runs as a Supabase Edge Function, `pg_cron` drives scheduled publication, expiration and webhooks through `POST /v1/internal/tick`, and optional Realtime broadcasts announce delivery changes. No external server is required.
@@ -76,9 +78,13 @@ Without `--local`, `supabase:init` also falls back to a running local stack when
 
    **Auth JWT issuer.** After `getClaims` verifies the signature against the project's Auth keys, the issuer must equal `SUPABASE_URL/auth/v1` exactly; hosted projects use `https://<project-ref>.supabase.co/auth/v1` (not yet verified on a hosted project). Local `supabase functions serve` is the one exception. It injects `SUPABASE_URL=http://kong:8000`, while local Auth issues `iss=http://127.0.0.1:<port>/auth/v1`, so only for that exact URL the function accepts `http://127.0.0.1|localhost|kong:<port>/auth/v1`. Set `SUPACMS_AUTH_ISSUER` to require one exact issuer instead, for example behind a custom Auth domain.
 
-3. **Schedule the tick.** Store the worker secret and project URL in Vault (interactively; never commit them), then run [`ops/pg-cron-tick.sql`](../ops/pg-cron-tick.sql) in the SQL editor. It schedules a once-a-minute `pg_net` POST to `/functions/v1/supacms/v1/internal/tick`. Each tick drains up to 25 due scheduled releases, 25 due expirations and 25 webhook deliveries (when `WEBHOOK_ENCRYPTION_KEY` is set) and returns `{ "schedules": n, "expirations": n, "webhooks": n }`. Without `WORKER_SECRET` the tick answers 503; a wrong bearer answers 401. The tick is exempt from the API rate limiter and is not part of the OpenAPI contract or MCP. Scheduled work therefore runs with up to one minute of latency.
+3. **Schedule the tick.** Store the worker secret and project URL in Vault (interactively; never commit them), then run [`ops/pg-cron-tick.sql`](../ops/pg-cron-tick.sql) in the SQL editor. Each minute Postgres checks for eligible work. Only when work is due does it send a `pg_net` POST to `/functions/v1/supacms/v1/internal/tick`. Each tick drains up to 25 due scheduled releases, 25 due expirations and 25 webhook deliveries (when `WEBHOOK_ENCRYPTION_KEY` is set) and returns `{ "schedules": n, "expirations": n, "webhooks": n }`. Without `WORKER_SECRET` the tick answers 503; a wrong bearer answers 401. The tick is exempt from the API rate limiter and is not part of the OpenAPI contract or MCP. Scheduled work therefore runs with up to one minute of latency.
 
-4. **Optional Realtime.** Set `SUPACMS_REALTIME_ENABLED=true` on the function (or `SUPABASE_REALTIME_ENABLED=true` on a Node server). After any successful write that changes the published delivery version (entry publish/unpublish, release publish/unpublish, changeset commits and imports that publish, and tick-driven schedules and expirations), the API sends one Realtime broadcast on topic `supacms:delivery`, event `delivery_version`, payload `{ "version": "<same value as GET /v1/content-version>" }`. It never contains entry or draft data. The broadcast is sent after the transaction commits and outside the response path (`EdgeRuntime.waitUntil` on Edge). It has a 3-second timeout, and failures are logged and ignored. Clients should treat it as a hint and keep polling `/v1/content-version` as the fallback. The long-running Node scheduler (`npm run worker`, `SCHEDULER_ENABLED`) does not broadcast; use the tick for that.
+4. **Choose one Realtime sender.** The Free setup uses [database broadcasts](../ops/realtime-delivery.sql). For a manual install, run that SQL as the migration owner and set `SUPACMS_REALTIME_ENABLED=false` on the function to disable the duplicate HTTP sender. Leave `SUPABASE_REALTIME_ENABLED` unset on any Node servers. Changes from the Node scheduler, direct database work and the Edge Function all reach the same trigger.
+
+   For an API-only sender, omit the SQL trigger and set `SUPACMS_REALTIME_ENABLED=true` on Edge or `SUPABASE_REALTIME_ENABLED=true` on Node. The API compares the delivery version around writes, then sends a best-effort HTTP broadcast after commit. This covers the HTTP tick. A standalone Node worker bypasses that API.
+
+   Both modes use `supacms:delivery` and event `delivery_version`. Read `payload.version` and refetch through the API. Keep polling `/v1/content-version` as a fallback. See [monitoring and local evidence](HOSTED.md#native-delivery-and-monitoring).
 
 ## Services and trust boundaries
 

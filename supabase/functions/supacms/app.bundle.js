@@ -36,6 +36,14 @@ function resolveEdgeConfig(env) {
     localSupabase
   };
 }
+function defaultApiKey(keys) {
+  if (!keys) return;
+  try {
+    const key = JSON.parse(keys)?.default;
+    if (typeof key === "string" && key) return key;
+  } catch {
+  }
+}
 
 // src/errors.ts
 var ApiError = class extends Error {
@@ -196,7 +204,7 @@ var authClient;
 var authClientKey;
 var verifySupabaseToken = async (token) => {
   const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? defaultApiKey(process.env.SUPABASE_PUBLISHABLE_KEYS) ?? process.env.SUPABASE_ANON_KEY;
   if (!url || !key) {
     return null;
   }
@@ -2420,7 +2428,7 @@ function optionalText(value, name, max = 2e3) {
 var DEFAULT_BUCKET_VERIFY_TTL_MS = 6e4;
 function supabaseStorage(options) {
   const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || defaultApiKey(process.env.SUPABASE_SECRET_KEYS);
   const bucket = options?.bucket || process.env.SUPABASE_STORAGE_BUCKET;
   if (!url || !key || !bucket) {
     return;
@@ -4325,7 +4333,7 @@ async function broadcastDeliveryVersion(options, version, log = (message2) => co
         method: "POST",
         headers: {
           apikey: options.serviceRoleKey,
-          Authorization: `Bearer ${options.serviceRoleKey}`,
+          ...options.serviceRoleKey.startsWith("sb_secret_") ? {} : { Authorization: `Bearer ${options.serviceRoleKey}` },
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
@@ -4344,7 +4352,7 @@ async function broadcastDeliveryVersion(options, version, log = (message2) => co
 function createRealtimeNotifier(options = {}) {
   const enabled = options.enabled ?? process.env.SUPABASE_REALTIME_ENABLED === "true";
   const url = options.url ?? process.env.SUPABASE_URL;
-  const serviceRoleKey = options.serviceRoleKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = options.serviceRoleKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? defaultApiKey(process.env.SUPABASE_SECRET_KEYS);
   if (!enabled || !url || !serviceRoleKey) {
     return void 0;
   }

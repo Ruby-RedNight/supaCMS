@@ -1,10 +1,12 @@
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {SupaCMS} from '../src/sdk.js';
-const credentials=JSON.parse(await readFile('examples/fieldnotes/.credentials.json','utf8'));
-const cms=new SupaCMS('http://127.0.0.1:4310',credentials.editor),reviewer=new SupaCMS('http://127.0.0.1:4310',credentials.reviewer);
+import {pathToFileURL} from 'node:url';
+
+export async function seedVersions(url:string, credentials:{editor:string;reviewer:string}){
+const cms=new SupaCMS(url,credentials.editor),reviewer=new SupaCMS(url,credentials.reviewer);
 const id='fn-versions';
-try{await cms.raw('get','/v1/entries/'+id);console.log('Existing version example preserved.');process.exit(0);}catch(e:any){if(e.status!==404)throw e;}
+try{await cms.raw('get','/v1/entries/'+id);console.log('Existing version example preserved.');return;}catch(e:any){if(e.status!==404)throw e;}
 const source=await cms.raw('get','/v1/entries/fn-design');
 const call=(method:string,path:string,body:any)=>cms.raw(method,path,{body,idempotencyKey:randomUUID()});
 const variants=[
@@ -18,3 +20,9 @@ for(const [i,[title,summary,edition,text]] of variants.entries()){
 }
 const release='fn-version-example-'+randomUUID().slice(0,8);await call('post','/v1/releases',{id:release,entries:[{entry:id,revision:2,expected_published_revision:null}]});await reviewer.raw('post','/v1/releases/'+release+'/approve',{body:{},idempotencyKey:randomUUID()});await call('post','/v1/releases/'+release+'/publish',{});
 console.log('Version demo ready: revision 1 sketch, revision 2 published, revision 3 draft.');
+
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+ await seedVersions('http://127.0.0.1:4310', JSON.parse(await readFile('examples/fieldnotes/.credentials.json','utf8')));
+}

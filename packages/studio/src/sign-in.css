@@ -1,0 +1,121 @@
+.studioSignIn {
+  display: grid;
+  grid-template-columns: minmax(430px, 46%) 1fr;
+  height: 100dvh;
+  background: #fffcf5;
+  color: #163631;
+  overflow: auto;
+}
+.studioSignIn section {
+  margin: auto;
+  width: min(78%, 370px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100%;
+  gap: 50px;
+  padding: 7vh 0;
+}
+.studioSignIn .brand {
+  padding: 0;
+  width: auto;
+  display: flex;
+}
+.studioSignIn .brand span {
+  display: inline;
+}
+.studioSignIn h1 {
+  font:
+    500 clamp(35px, 3.5vw, 48px)/1.06 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.studioSignIn p,
+.studioSignIn small {
+  color: #4f655f;
+  font-size: 15px;
+  margin: 12px 0 32px;
+  overflow-wrap: anywhere;
+}
+.studioSignIn small {
+  margin: 0;
+  font-size: 13px;
+}
+.studioSignIn label {
+  display: block;
+  font-weight: 640;
+  font-size: 14px;
+  margin: 20px 0;
+}
+.studioSignIn input,
+.studioSignIn button {
+  height: 48px;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 7px;
+  justify-content: center;
+  padding: 0 14px;
+}
+.studioSignIn input {
+  border: 1px solid #a9bcb6;
+}
+.studioSignIn :is(input, button):focus-visible {
+  outline: 3px solid #09745f;
+  outline-offset: 3px;
+}
+.studioSignIn p[role='alert'] {
+  color: #9c3328;
+  background: #ffece4;
+  padding: 12px;
+  margin: 0 0 12px;
+}
+.studioSignIn figure {
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+}
+.studioSignIn figure svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.studioSignIn figcaption {
+  position: absolute;
+  inset: auto 10% 9%;
+  font:
+    normal clamp(42px, 4.7vw, 90px)/1.02 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  color: #fffcf5;
+}
+.studioSignIn figure:after {
+  position: absolute;
+  content: '';
+  inset: 48% 0 0;
+  background: linear-gradient(transparent, #052e2cdd);
+}
+.studioSignIn figcaption {
+  z-index: 1;
+}
+@media (max-width: 760px) {
+  .studioSignIn {
+    display: flex;
+    flex-direction: column;
+  }
+  .studioSignIn figure {
+    order: -1;
+    min-height: 19dvh;
+  }
+  .studioSignIn figcaption,
+  .studioSignIn figure:after {
+    display: none;
+  }
+  .studioSignIn section {
+    width: min(86%, 400px);
+    gap: 32px;
+    min-height: auto;
+    padding: 5vh 0;
+  }
+}

@@ -1,0 +1,54 @@
+---
+import Shell from '../layouts/Shell.astro';
+import {client} from '../lib/cms';
+import {cover} from '../lib/prints';
+const editor=await client();
+const draft=await editor.raw('get','/v1/entries/fn-design');
+const published=draft.published_revision===null ? null :
+  await editor.raw('get','/v1/entries/fn-design/revisions/'+draft.published_revision);
+---
+<Shell title="Editor’s desk" section="Desk">
+  <div id="desk" data-revision={draft.revision} data-live={draft.published_revision??''}>
+    <header class="desk-head">
+      <h1>Editor’s desk</h1>
+      <p>Prepare the journal cover for publication.<br/>You’ll take turns as editor and reviewer.</p>
+    </header>
+    <div class="spread">
+      <section class="reader" aria-label="Published cover">
+        <img src={cover(draft.id)} width="1000" height="600" alt="A fire lookout above a forested valley at sunset"/>
+        <div class="copy">
+          <b id="live-label">{published?'Published edition · Revision '+published.revision:'Unpublished'}</b>
+          <h2 id="live-title">{published?.data.title??'No public cover yet'}</h2>
+          <p id="live-summary">{published?.data.summary}</p>
+        </div>
+      </section>
+      <section class="proof" aria-label="Cover editor">
+        <header>
+          <strong id="role">Editor</strong>
+          <span id="revision">Revision {draft.revision}</span>
+        </header>
+        <form id="edit">
+          <label>Headline
+            <textarea id="headline" rows="2" required maxlength="120">{draft.data.title}</textarea>
+          </label>
+          <label>Introduction
+            <textarea id="summary" rows="4" maxlength="500">{draft.data.summary}</textarea>
+          </label>
+          <p role="status" id="message"></p>
+          <div class="row">
+            <button id="save" type="submit">Save draft</button>
+            <button id="preview" type="button" class="secondary">Preview draft ↗</button>
+            <button id="advance" type="button">Send for review</button>
+            <button id="revise" type="button" class="secondary" hidden>Back to editing</button>
+            <a href="/" class="button" id="journal" hidden>View published journal</a>
+          </div>
+        </form>
+        <a class="advanced" href="/workshop?entry=fn-design">Open full story and history in the workshop</a>
+      </section>
+    </div>
+    <p class="desk-note">This local exercise uses two scoped supaCMS identities. {process.env.FIELDNOTES_SESSION?'Changes disappear when you stop the demo.':'Publishing updates your local journal.'}</p>
+  </div>
+</Shell>
+<script>
+  import '../lib/desk';
+</script>

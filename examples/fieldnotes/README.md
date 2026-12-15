@@ -1,8 +1,27 @@
-# Fieldnotes — the Astro reference app
+# Fieldnotes, an Astro journal edited with supaCMS
 
-A real publication and interactive Supa CMS workshop, backed by the local Supabase PostgreSQL, Auth, and Storage services. The journal and handbook are CMS content. The workshop runs actual API requests using narrowly scoped server-side identities; it displays their requests and results.
+Fieldnotes shows how supaCMS serves as the editorial layer for Supabase. The public journal renders published stories through Astro live collections. The editor’s desk uses the same CMS to create a draft, preview it and publish an approved release without rebuilding the site.
 
-## Run locally
+## Try the editor’s desk
+
+Run these commands from the repository root using Node 24. The setup command installs the locked dependencies for the CMS, client and example.
+
+```sh
+npm run fieldnotes:setup
+npm run fieldnotes
+```
+
+1. Open [Editor’s desk](http://127.0.0.1:4321/desk). Compare the current cover with the editable headline and introduction.
+2. Change the headline and **Save draft**. Choose **Preview draft** to read the proof in a new tab. A separate private browser window still shows the published headline.
+3. Return to the desk and **Send for review**. This creates a release pinned to the saved revision. **Preview release** shows the frozen proof.
+4. **Approve revision** as the reviewer. Choose **Publish cover** as the editor, then **View published journal**. The public cover now matches the approved headline.
+5. Visit the [workshop](http://127.0.0.1:4321/workshop) for full story editing, revision history, live previews, scheduling and API request details.
+
+The disposable launcher runs embedded Postgres via PGlite, the CMS API and the production Astro server on loopback. It uses separate scoped editor and reviewer identities, with both roles available to the person running this exercise. Credentials stay server-side. Keep this trusted sample local. A production editorial app must authenticate each user and authorize actions independently.
+
+Stop with Ctrl+C to discard the session. Use `FIELDNOTES_PORT=4322 npm run fieldnotes` if port 4321 is occupied. The Supabase Auth and Storage exercises require the persistent stack below.
+
+## Run with persistent local Supabase
 
 From the Supa CMS repository, with its existing local Supabase services and `.dogfood.env` / `.dogfood-admin` configuration available:
 
@@ -36,7 +55,7 @@ Use `127.0.0.1:4321` consistently: it is the registered preview target and the a
 2. Open **Live preview**. The real Astro page opens in a second tab with the Supa Preview dock.
 3. Return to the workshop, edit the title or paragraphs, and **Save draft**. A visible, unpaused live tab polls every two seconds and reloads when a watched revision changes.
 4. Open **Frozen preview**, then save another draft. The frozen view keeps its original content.
-5. In the dock, use **Pause**, **Refresh**, **Details**, or **Inspect**. Inspect identifies the entry and field on the rendered page; it does not write content yet.
+5. In the dock, use **Pause**, **Refresh**, **Details**, or **Inspect**. Inspect identifies the entry and field on the rendered page; it does not write content. In a live preview, you can edit the headline and introduction directly.
 6. Use **Exit** to clear the HttpOnly preview cookie and return to public content. Live and frozen views share that cookie within one browser profile; opening the second view switches the profile's perspective. Use separate browser profiles to compare both simultaneously.
 7. In **Releases**, select story revisions, stage a release, inspect readiness, approve as the separate reviewer, then explicitly publish. Public content changes only on publication. Scheduled jobs use the actual API worker.
 
@@ -94,7 +113,7 @@ Imports now come from `@supacms/client` and its `/server` and `/preview` exports
 
 ## Isolated collection and preview verification
 
-Run `npm run test:astro` from the repository root. It builds the SDK, starts an ephemeral CMS database, runs `astro check` and a production build, and verifies the real sample over HTTP and in Chromium. It checks request isolation, automatic live refresh, frozen revisions, publication without rebuilding, source inspection, schema errors, missing entries, preview revocation, and exit. It does not access saved demo content or credentials. It uses Playwright Chromium when available, otherwise installed Google Chrome. You can also set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a compatible browser.
+Run `npm run test:astro` from the repository root. It builds the SDK, starts an ephemeral CMS database, runs `astro check` and a production build, and verifies the real sample over HTTP and in Chromium. It covers the mobile editor’s desk through publication, request isolation, automatic live refresh, frozen revisions, publication without rebuilding, source inspection, schema errors, missing entries, preview revocation, and exit. It does not access saved demo content or credentials. It uses Playwright Chromium when available, otherwise installed Google Chrome. You can also set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a compatible browser.
 
 The sample accepts server-only `FIELDNOTES_CMS_URL` and `FIELDNOTES_ORIGIN` environment variables; defaults remain the local CMS on port 4310 and the site on port 4321. The isolated check supplies temporary loopback addresses. In ordinary demo mode, start your local Supabase services before starting the API.
 

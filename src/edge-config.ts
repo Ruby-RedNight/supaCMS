@@ -49,3 +49,14 @@ export function resolveEdgeConfig(env: EdgeEnv): EdgeConfig {
     localSupabase,
   };
 }
+
+// Hosted Edge Functions receive named keys as JSON even when legacy JWT keys are disabled.
+export function defaultApiKey(keys?: string): string | undefined {
+  if (!keys) return;
+  try {
+    const key = JSON.parse(keys)?.default;
+    if (typeof key === 'string' && key) return key;
+  } catch {
+    // Keep malformed secrets out of exception messages.
+  }
+}
