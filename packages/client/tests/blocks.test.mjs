@@ -274,3 +274,30 @@ test('only the first link to the current page is active in each navigation', asy
   assert.match(html, /aria-current="page">Journal/);
   assert.equal(html.match(/aria-current=/g)?.length, 1);
 });
+
+test('renders native form controls and escapes published choices', async () => {
+  const fields = ['radio', 'select', 'date', 'number'].map(type => ({
+    kind: 'input',
+    _key: type,
+    type,
+    label: 'Answer',
+    required: true,
+    choices: 'Rain\nWind & "<sun>"',
+  }));
+  const html = await renderSiteBlocks(
+    createClient({ url: 'https://example.invalid' }).content(),
+    {
+      id: 'p',
+      revision: 1,
+      data: { main: [{ kind: 'form', _key: 'f', heading: 'Notes', fields, submitLabel: 'Save' }] },
+    },
+    'main',
+  );
+  assert.match(html, /<select name="answer.select" required>/);
+  assert.match(html, /<legend>Answer \*<\/legend>/);
+  assert.equal(html.match(/type="radio" name="answer.radio" required/g).length, 2);
+  assert.match(html, /Wind &amp; &quot;&lt;sun&gt;&quot;/);
+  assert.doesNotMatch(html, /<sun>/);
+  assert.match(html, /type="date" name="answer.date"/);
+  assert.match(html, /type="number" name="answer.number" required step="any"/);
+});

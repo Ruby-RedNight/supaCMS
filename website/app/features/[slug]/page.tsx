@@ -10,7 +10,7 @@ export async function generateMetadata({
 }) {
   const { slug } = await params;
   const { features } = await getWebsite();
-  const f = features.find((f: any) => f.slug === slug);
+  const f = features.find((f) => f.slug === slug);
   return { title: `${f?.title ?? 'Feature'} — supaCMS`, description: f?.text };
 }
 export default async function Feature({
@@ -20,7 +20,7 @@ export default async function Feature({
 }) {
   const { slug } = await params;
   const { features } = await getWebsite();
-  const f = features.find((f: any) => f.slug === slug);
+  const f = features.find((f) => f.slug === slug);
   if (!f) notFound();
   return (
     <DocsShell>

@@ -1,3 +1,4 @@
+import Link from '@/components/site-link';
 import { DocsShell } from '@/components/docs/shell';
 import { ApiReference } from '@/components/docs/api-reference';
 export const metadata = {
@@ -19,9 +20,9 @@ export default function Reference() {
           Search the implemented API. Inspect required fields, scopes, nested
           schemas, and responses. Examples target your CMS_URL.
         </p>
-        <a href="/openapi.json">OpenAPI JSON ↗</a>
+        <Link href="/openapi.json">OpenAPI JSON ↗</Link>
         {' · '}
-        <a href="/api-index.md">Compact API index (Markdown) ↗</a>
+        <Link href="/api-index.md">Compact API index (Markdown) ↗</Link>
       </div>
       <ApiReference />
     </DocsShell>

@@ -36,7 +36,7 @@ export async function JournalHeader() {
         </Link>
         <nav aria-label="Publication navigation">
           <Link href="/demo/library">All stories</Link>
-          <Link href="/demo#reading-paths">Reading paths</Link>
+          <Link href="/demo/edit">Edit in place</Link>
           <Link href="/demo/blocks">Site blocks</Link>
           <Link href="/demo#desk">
             Editor’s desk <PencilLine size={15} />

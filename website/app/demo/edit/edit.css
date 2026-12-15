@@ -1,0 +1,300 @@
+.dispatch {
+  padding-block: clamp(28px, 4vw, 58px) 80px;
+}
+.dispatch-intro,
+.dp-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 31%);
+  gap: clamp(22px, 4vw, 60px);
+  align-items: start;
+}
+.dispatch-intro {
+  align-items: end;
+  grid-template-columns: 1.2fr 1fr;
+  margin-bottom: 32px;
+}
+.dispatch-intro h1,
+.dispatch h2 {
+  font: normal clamp(38px, 5vw, 72px)/1.06 var(--fn-serif);
+  letter-spacing: -0.05em;
+}
+.dispatch-intro h1 {
+  margin-top: 10px;
+}
+.dispatch-intro > p,
+.dispatch-help p,
+.dp-spread aside p {
+  color: var(--journal-muted);
+  line-height: 1.6;
+}
+.dispatch .mono-label,
+.dp-tools code {
+  color: var(--fn-accent);
+}
+.dp-bar,
+.dp-tools,
+.dp-add,
+.dispatch button,
+.dp-spread aside a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dp-bar {
+  border-block: 1px solid var(--journal-line);
+  padding: 10px 0;
+  margin-bottom: 24px;
+  background: var(--background);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.dispatch button,
+.dispatch select {
+  font: 550 14px/1.2 system-ui;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.dispatch button:hover:not(:disabled) {
+  background: var(--journal-panel);
+  color: var(--primary);
+}
+.dispatch button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.dispatch button[aria-pressed='true'],
+.dispatch .dp-add button {
+  background: var(--primary);
+  color: var(--background);
+}
+.dispatch button[aria-label='Undo last change'] {
+  margin-left: auto;
+}
+.dp-spread article {
+  padding: clamp(16px, 3vw, 42px);
+  background: var(--fn-page);
+  border: 1px solid var(--journal-line);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: 21px/1.5 var(--fn-serif);
+}
+.dp-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.dp-block {
+  scroll-margin-top: 90px;
+  min-width: 0;
+}
+.dp-block:target {
+  outline: 2px solid var(--primary);
+  outline-offset: 6px;
+}
+.dp-tools {
+  border-top: 1px solid var(--journal-line);
+  margin-bottom: 8px;
+  gap: 0;
+}
+.dp-tools code {
+  margin-right: auto;
+  font: 12px monospace;
+  text-transform: uppercase;
+}
+.dp-tools button {
+  padding: 0 9px;
+  color: var(--journal-muted);
+}
+.dp-tools svg {
+  width: 16px;
+}
+.dp-line {
+  display: block;
+  position: relative;
+}
+.dp-line svg {
+  position: absolute;
+  right: 2px;
+  top: 6px;
+  pointer-events: none;
+  color: var(--primary);
+}
+.dp-line textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  resize: none;
+  padding-right: 23px;
+  overflow: hidden;
+}
+.dp-line textarea:is(:hover, :focus) {
+  outline: 1px dashed var(--primary);
+  outline-offset: 4px;
+  background: var(--journal-panel);
+}
+.dp-line textarea:focus {
+  outline-style: solid;
+}
+.dp-block h2 {
+  font-size: clamp(36px, 4.5vw, 62px);
+}
+.dp-block figcaption,
+.dp-block cite {
+  display: block;
+  font: italic 17px/1.5 var(--fn-serif);
+  color: var(--journal-muted);
+  margin-top: 14px;
+}
+.dp-block figure {
+  position: relative;
+}
+.dp-block img {
+  width: 100%;
+  height: auto;
+}
+.dispatch select {
+  background: var(--fn-page);
+  border: 1px solid var(--journal-line);
+}
+.dp-block figure select {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.dp-block blockquote {
+  padding-left: 5%;
+  border-left: 3px solid var(--fn-accent);
+  font: italic 28px/1.34 var(--fn-serif);
+}
+.dp-block.dp-group h2,
+.dispatch-help h2,
+.dp-spread aside h2 {
+  font-size: 34px;
+  margin-bottom: 18px;
+}
+.dp-callout p {
+  background: var(--journal-panel);
+  padding: 14px;
+  font: 16px/1.5 system-ui;
+}
+.dp-group > .dp-list {
+  border-left: 2px solid var(--journal-line);
+  padding-left: 4%;
+  font-size: 18px;
+}
+.dp-add {
+  flex-wrap: wrap;
+  font: 16px system-ui;
+}
+.dp-add small {
+  color: var(--journal-muted);
+  margin-left: auto;
+}
+.dp-spread aside {
+  position: sticky;
+  top: 80px;
+  max-height: calc(100dvh - 96px);
+  overflow: auto;
+  font-size: 14px;
+  padding: 20px;
+  background: var(--journal-panel);
+}
+.dp-spread aside h2 {
+  margin: 12px 0;
+}
+.dp-spread aside ol ol {
+  padding-left: 18px;
+  border-left: 1px solid var(--journal-line);
+}
+.dp-spread aside a {
+  height: 35px;
+  gap: 14px;
+}
+.dp-spread aside a:hover {
+  text-decoration: underline;
+}
+.dp-spread aside code {
+  color: var(--primary);
+}
+.dp-spread aside a code:last-child {
+  margin-left: auto;
+}
+.dp-spread aside p:not(.mono-label) {
+  margin: 14px 0;
+}
+.dp-spread output {
+  color: var(--fn-accent);
+  display: block;
+  margin-bottom: 16px;
+}
+.dp-spread summary {
+  cursor: pointer;
+  font: 550 14px/1.6 system-ui;
+}
+.dp-spread details {
+  margin-top: 10px;
+}
+.dp-block summary {
+  font-size: 12px;
+  color: var(--journal-muted);
+}
+.dp-spread pre {
+  max-height: 360px;
+  overflow: auto;
+  padding: 14px;
+  background: #0e2222;
+  color: #eaf4e1;
+  font: 13px/1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dispatch-help {
+  margin-top: 40px;
+  max-width: 68ch;
+}
+.dispatch-help p {
+  margin-bottom: 16px;
+}
+.dispatch-help a {
+  display: inline-block;
+  color: var(--primary);
+  text-decoration: underline;
+  margin-right: 20px;
+}
+@media (max-width: 850px) {
+  .dispatch-intro,
+  .dp-spread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dp-spread aside {
+    position: static;
+    max-height: none;
+  }
+  .dp-bar {
+    gap: 0;
+    flex-wrap: wrap;
+  }
+  .dp-bar button {
+    padding: 0 7px;
+    font-size: 13px;
+  }
+  .dp-tools button {
+    padding: 0 7px;
+  }
+  .dp-add :is(button, select) {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 385px) {
+  .dp-bar button svg {
+    display: none;
+  }
+  .dp-bar button {
+    padding: 0 5px;
+  }
+}

@@ -14,7 +14,7 @@ export const metadata = {
 export default async function SlideshowPage() {
   const record = sampleMode()
     ? deck
-    : await cmsJSON('/v1/content/agent-slideshow');
+    : await cmsJSON<typeof deck>('/v1/content/agent-slideshow');
   const data = slideshowData(record.data);
   return (
     <div className="journal">

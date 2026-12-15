@@ -31,7 +31,9 @@ export default async function Author({
   const query = { ...journalQuery({ author: a.entry_id }), limit: 100 };
   const result = sampleMode()
     ? sampleStories({ author: a.entry_id })
-    : await cmsJSON('/v1/content/query', query);
+    : await cmsJSON<
+        ReturnType<typeof sampleStories> & { next_cursor?: string }
+      >('/v1/content/query', query);
   return (
     <div className="journal">
       <JournalHeader />

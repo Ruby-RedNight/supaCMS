@@ -1,3 +1,4 @@
+import Link from '@/components/site-link';
 import { DocsShell } from '@/components/docs/shell';
 import { sampleMode } from '@/lib/cms';
 import { Playground } from '@/components/docs/playground';
@@ -15,17 +16,17 @@ export default function Page() {
           <p className="eyebrow">PLAYGROUND</p>
           <h1>Try a local project.</h1>
           <p>
-            Try the <a href="/#try">browser simulation</a> without an account.
-            Launch Studio for editable sample content and a private database on
-            your computer.
+            Try the <Link href="/#try">browser simulation</Link> without an
+            account. Launch Studio for editable sample content and a private
+            database on your computer.
           </p>
           <div className="docs-actions">
-            <a href="/docs/studio" className="button primary">
+            <Link href="/docs/studio" className="button primary">
               Set up Studio
-            </a>
-            <a href="/demo/blocks" className="button">
+            </Link>
+            <Link href="/demo/blocks" className="button">
               Explore blocks
-            </a>
+            </Link>
           </div>
         </div>
       </DocsShell>

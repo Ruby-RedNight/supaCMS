@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { requestCMS } from '../lib/cms-client.ts';
-test('CMS transport makes an uncached authenticated request to the configured origin', async () => {
+void test('CMS transport makes an uncached authenticated request to the configured origin', async () => {
   await requestCMS(
     { url: 'https://cms.example', key: 'gateway' },
     '/v1/content/query',
@@ -12,7 +12,10 @@ test('CMS transport makes an uncached authenticated request to the configured or
       idempotencyKey: 'once',
     },
     async (url, init) => {
-      assert.equal(String(url), 'https://cms.example/v1/content/query');
+      assert.equal(
+        url instanceof Request ? url.url : url.toString(),
+        'https://cms.example/v1/content/query',
+      );
       assert.equal(init?.redirect, 'manual');
       assert.equal(init?.cache, 'no-store');
       const h = new Headers(init?.headers);
@@ -34,7 +37,7 @@ for (const path of [
   '/v1/\\evil',
   '/_private',
 ])
-  test('rejects unsafe API path ' + path, async () => {
+  void test('rejects unsafe API path ' + path, async () => {
     await assert.rejects(
       requestCMS(
         { url: 'https://cms.example', key: 'secret' },
@@ -46,7 +49,7 @@ for (const path of [
       ),
     );
   });
-test('does not silently serve stored content on API failure', async () => {
+void test('does not silently serve stored content on API failure', async () => {
   await assert.rejects(
     requestCMS({ url: 'https://cms.example' }, '/v1/content', {}, async () => {
       throw Error('offline');
@@ -54,7 +57,7 @@ test('does not silently serve stored content on API failure', async () => {
     /offline/,
   );
 });
-test('does not follow redirects carrying gateway credentials', async () => {
+void test('does not follow redirects carrying gateway credentials', async () => {
   await assert.rejects(
     requestCMS(
       { url: 'https://cms.example', key: 'secret' },
@@ -69,13 +72,13 @@ test('does not follow redirects carrying gateway credentials', async () => {
     /redirects/,
   );
 });
-test('requires configured CMS origin', async () => {
+void test('requires configured CMS origin', async () => {
   await assert.rejects(
     requestCMS({ url: '' }, '/v1/content'),
     /not configured/,
   );
 });
-test('public requests carry no management bearer', async () => {
+void test('public requests carry no management bearer', async () => {
   await requestCMS(
     { url: 'https://cms.example' },
     '/v1/content',
@@ -86,7 +89,7 @@ test('public requests carry no management bearer', async () => {
     },
   );
 });
-test('preserves actual API errors', async () => {
+void test('preserves actual API errors', async () => {
   const r = await requestCMS(
     { url: 'https://cms.example' },
     '/v1/content/missing',

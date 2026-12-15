@@ -42,6 +42,45 @@ export default async function Journal() {
               blocks: featured.data.body.blocks.length,
             }}
           />
+          <section className="fn-reading fn-workshop">
+            <h2>Inside a Fieldnotes page</h2>
+            <Link href="/demo/edit">
+              <div>
+                <h3>Edit a dispatch in place</h3>
+                <p>
+                  Rewrite a line on the page, move a quote and compare your
+                  draft with the original.
+                </p>
+              </div>
+              <span>
+                Try the editor <ArrowRight size={18} />
+              </span>
+            </Link>
+            <Link href="/demo/forms">
+              <div>
+                <h3>Build a field survey</h3>
+                <p>
+                  Choose the questions and check a sample response against the
+                  form rules.
+                </p>
+              </div>
+              <span>
+                Try forms <ArrowRight size={18} />
+              </span>
+            </Link>
+            <Link href="/demo/blocks">
+              <div>
+                <h3>Explore the block library</h3>
+                <p>
+                  See how a list becomes a menu, a slideshow or a two-column
+                  spread. Inspect the data behind each example.
+                </p>
+              </div>
+              <span>
+                Browse blocks <ArrowRight size={18} />
+              </span>
+            </Link>
+          </section>
           <section className="fn-more">
             <header>
               <h2>More from this issue</h2>

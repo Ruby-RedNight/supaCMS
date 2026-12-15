@@ -1,0 +1,168 @@
+.workshop .fn-deck {
+  line-height: 1.5;
+  max-width: 62ch;
+}
+.fw-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(18px, 4vw, 56px);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.fw-grid section {
+  border-top: 2px solid currentColor;
+  padding: 24px 0;
+}
+.fw-grid section + section {
+  background: var(--fn-page);
+  padding: 24px clamp(16px, 3vw, 38px);
+  border: 1px solid var(--journal-line);
+  border-top: 2px solid var(--fn-accent);
+}
+.fw-grid header,
+.fw-row,
+.fw-add,
+.fw-row > div,
+.fw-grid .fw-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fw-grid header,
+.fw-row {
+  justify-content: space-between;
+}
+.fw-grid header,
+.fw-add {
+  flex-wrap: wrap;
+}
+.fw-grid h2 {
+  font: 600 13px monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--fn-accent);
+}
+.fw-grid h3 {
+  font: normal clamp(30px, 3vw, 42px)/1.08 var(--fn-serif);
+  letter-spacing: -0.04em;
+  margin: 20px 0;
+}
+.fw-grid p,
+.workshop .fn-reading p {
+  max-width: 68ch;
+  margin: 12px 0 24px;
+  color: var(--journal-muted);
+  line-height: 1.6;
+}
+.fw-grid button,
+.fw-grid summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.fw-grid button {
+  color: var(--primary);
+  padding: 8px;
+  font-size: 14px;
+  min-height: 40px;
+}
+.fw-grid button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.fw-grid button:hover:not(:disabled) {
+  text-decoration: underline;
+  background: var(--journal-panel);
+  color: var(--foreground);
+}
+.fw-grid button svg {
+  width: 17px;
+}
+.fw-grid button.fw-submit,
+.fw-add button {
+  background: var(--primary);
+  color: var(--background);
+  padding: 10px 16px;
+  border-radius: 4px;
+}
+.fw-grid label,
+.fw-grid fieldset {
+  display: block;
+  min-width: 0;
+  font-weight: 550;
+  margin: 18px 0;
+}
+.fw-grid .fw-check {
+  font-weight: 400;
+  margin: 10px 0;
+}
+.fw-grid :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--journal-muted);
+  background: var(--fn-page);
+  border-radius: 4px;
+  padding: 10px;
+  margin-top: 6px;
+  font-weight: 400;
+}
+.fw-grid :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.fw-grid :is(input[type='radio'], input[type='checkbox']) {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+.fw-row {
+  border-top: 1px solid var(--journal-line);
+  padding: 16px 0;
+  align-items: start;
+}
+.fw-row details {
+  flex: 1;
+  min-width: 0;
+}
+.fw-row > div {
+  gap: 0;
+}
+.fw-grid small {
+  color: var(--journal-muted);
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+  margin-top: 4px;
+}
+.fw-add {
+  border-top: 1px solid var(--journal-line);
+  padding-top: 20px;
+}
+.fw-grid .fw-add select {
+  width: auto;
+  margin: 0;
+}
+.fw-grid output {
+  display: block;
+  color: var(--fn-accent);
+  margin-top: 16px;
+}
+.fw-grid .fn-inspector {
+  margin: 20px 0;
+  padding: 14px;
+}
+.fw-grid pre {
+  margin-top: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .fw-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-grid section + section {
+    padding-inline: 15px;
+  }
+}

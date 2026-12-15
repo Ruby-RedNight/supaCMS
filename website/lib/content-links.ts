@@ -11,7 +11,8 @@ export type TextBlock = {
 };
 export function externalHref(value: string): string | null {
   try {
-    if (/[\s\u0000-\u001f]/.test(value)) return null;
+    if (/\s/.test(value) || Array.from(value).some((c) => c.charCodeAt(0) < 32))
+      return null;
     const url = new URL(value);
     return ['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol) &&
       !url.username &&
@@ -74,14 +75,14 @@ export function validText(input: unknown): input is TextBlock[] {
         return false;
     }
     return b.children.every(
-      (s: any) =>
+      (s: TextBlock['children'][number]) =>
         s &&
         s._type === 'span' &&
         typeof s._key === 'string' &&
         typeof s.text === 'string' &&
         Array.isArray(s.marks) &&
         s.marks.every(
-          (m: any) =>
+          (m: string) =>
             ['strong', 'em', 'code', 'underline', 'strike-through'].includes(
               m,
             ) || annotations.has(m),

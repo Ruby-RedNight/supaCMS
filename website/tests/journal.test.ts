@@ -3,10 +3,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { journalQuery } from '../lib/journal-query.ts';
 import { readPublication, validateBlock } from '../lib/content-model.ts';
-const seed = JSON.parse(
+const seed: {
+  records: Array<{
+    model_id: string;
+    entry_id: string;
+    revision: number;
+    data: unknown;
+  }>;
+} = JSON.parse(
   readFileSync(new URL('../content/published.json', import.meta.url), 'utf8'),
 );
-test('archive search composes actual CMS search, filtering and ordering', () => {
+void test('archive search composes actual CMS search, filtering and ordering', () => {
   assert.deepEqual(
     journalQuery({ q: ' reference ', category: 'Architecture' }),
     {
@@ -18,24 +25,24 @@ test('archive search composes actual CMS search, filtering and ordering', () => 
     },
   );
 });
-test('empty and unknown filters do not become API predicates', () => {
+void test('empty and unknown filters do not become API predicates', () => {
   const q = journalQuery({ q: '  ', category: 'unknown' });
   assert.ok(!('where' in q));
   assert.ok(!('search' in q));
 });
-test('contributor query uses stable author reference', () => {
+void test('contributor query uses stable author reference', () => {
   assert.deepEqual(journalQuery({ author: 'desk' }).where, {
     path: '/author',
     op: 'eq',
     value: 'desk',
   });
 });
-test('search and cursor sizes are bounded', () => {
+void test('search and cursor sizes are bounded', () => {
   const q = journalQuery({ q: 'a'.repeat(300), after: 'x'.repeat(5001) });
   assert.equal(q.search?.length, 150);
   assert.ok(!('after' in q));
 });
-test('pagination keeps filters and returned cursor', () => {
+void test('pagination keeps filters and returned cursor', () => {
   const q = journalQuery({
     q: 'API',
     category: 'Engineering',
@@ -48,7 +55,7 @@ for (const block of [
   { type: 'code', language: 'json', caption: 'A query', code: '{}' },
   { type: 'comparison', title: 'Changes', before: 'Draft', after: 'Published' },
 ])
-  test('structured ' + block.type + ' block validates', () =>
+  void test('structured ' + block.type + ' block validates', () =>
     assert.equal(validateBlock(block), true),
   );
 for (const block of [
@@ -56,7 +63,7 @@ for (const block of [
   { type: 'code', language: 'json', caption: 'Code', code: 42 },
   { type: 'comparison', title: 'Changes', before: 'Draft', after: null },
 ])
-  test('reject malformed ' + JSON.stringify(block), () =>
+  void test('reject malformed ' + JSON.stringify(block), () =>
     assert.equal(validateBlock(block), false),
   );
 function collection(ids: string[]) {
@@ -74,10 +81,10 @@ function collection(ids: string[]) {
   });
   return data;
 }
-test('reading paths preserve authored order', () => {
+void test('reading paths preserve authored order', () => {
   const ids = seed.records
-    .filter((r: any) => r.model_id === 'journal-article')
-    .map((r: any) => r.entry_id)
+    .filter((r) => r.model_id === 'journal-article')
+    .map((r) => r.entry_id)
     .reverse();
   assert.deepEqual(
     readPublication(collection(ids)).collections[0].data.articles,
@@ -89,6 +96,6 @@ for (const ids of [
   ['missing'],
   ['content-without-the-chrome', 'content-without-the-chrome'],
 ])
-  test('reject invalid collection references ' + JSON.stringify(ids), () =>
+  void test('reject invalid collection references ' + JSON.stringify(ids), () =>
     assert.throws(() => readPublication(collection(ids)), /collection/),
   );

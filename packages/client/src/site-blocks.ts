@@ -1,4 +1,6 @@
-import { createBlockRegistry, defineBlock, type RegisteredBlock } from './registry.js';
+import { formAnswers, FormInputError, inputTypes } from './form-values.js';
+export { formAnswers, FormInputError } from './form-values.js';
+import { createBlockRegistry, defineBlock } from './registry.js';
 import type { SupaCMS } from './sdk.js';
 
 const line = (title: string, maxLength = 90) =>
@@ -101,13 +103,13 @@ const cta = defineBlock({
   fields: { heading, body: line('Description', 500), ...linkFields },
   required: ['heading', 'label', 'href'],
 });
-const types = ['text', 'email', 'textarea', 'checkbox', 'tel'] as const;
+
 const input = defineBlock({
   id: 'input',
   name: 'Form field',
   fields: {
     label: line('Field label'),
-    type: { type: 'string', title: 'Input type', enum: types, default: 'text' },
+    type: { type: 'string', title: 'Input type', enum: inputTypes, default: 'text' },
     required: { type: 'boolean', title: 'Required', default: false },
     autocomplete: {
       type: 'string',
@@ -126,6 +128,7 @@ const input = defineBlock({
       ],
     },
     hint: line('Help text', 160),
+    choices: line('Dropdown or radio choices (one per line)', 4000),
   },
   required: ['label', 'type'],
 });
@@ -200,7 +203,7 @@ export const submissionModel = {
     },
   },
 } as const;
-export class FormInputError extends Error {}
+
 /** Decode a standard form POST without trusting labels, field types or redirect URLs. */
 export function readSiteForm(values: FormData | URLSearchParams) {
   const fields = new Map<string, string>();
@@ -226,49 +229,6 @@ export function readSiteForm(values: FormData | URLSearchParams) {
       [...fields].filter(([k]) => k.startsWith('answer.')).map(([k, v]) => [k.slice(7), v]),
     ),
   };
-}
-
-// HTML email inputs accept a single DNS label. Validate each label separately.
-function email(value: string) {
-  const [local, host, ...rest] = value.split('@');
-  return (
-    !!host &&
-    !rest.length &&
-    /^[a-z0-9.!#$%&'*+/=?^_\x60{|}~-]+$/i.test(local) &&
-    host.split('.').every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))
-  );
-}
-export function formAnswers(form: RegisteredBlock, answers: unknown) {
-  const fields = form.fields as RegisteredBlock[];
-  if (
-    form.kind !== 'form' ||
-    !Array.isArray(fields) ||
-    !fields.length ||
-    fields.length > 20 ||
-    !answers ||
-    typeof answers !== 'object' ||
-    Array.isArray(answers) ||
-    Object.keys(answers).some(k => !fields.some(f => f._key === k))
-  )
-    throw new FormInputError('Unexpected form fields.');
-  return fields.map(f => {
-    const raw = Object.hasOwn(answers, f._key) ? (answers as Record<string, unknown>)[f._key] : '';
-    if (
-      f.kind !== 'input' ||
-      !types.some(t => t === f.type) ||
-      typeof f.label !== 'string' ||
-      typeof raw !== 'string' ||
-      raw.length > (f.type === 'textarea' ? 4000 : 254)
-    )
-      throw new FormInputError('Invalid field value.');
-    const value = raw.trim();
-    if (!value && f.required) throw new FormInputError('Complete ' + f.label + '.');
-    if (value && f.type === 'email' && !email(value))
-      throw new FormInputError('Enter a valid email address.');
-    if (f.type === 'checkbox' && value && value !== 'yes')
-      throw new FormInputError('Invalid checkbox value.');
-    return { _key: f._key, label: f.label, value };
-  });
 }
 
 /** Server only. Pin page/field to a trusted route. Use a model-scoped writer. */

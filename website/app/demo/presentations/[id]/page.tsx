@@ -20,7 +20,7 @@ export default async function Presentation({
     : await requestCMS(connection(), '/v1/content/' + id);
   if (r.status === 404) notFound();
   if (!r.ok) throw Error('Published presentation unavailable');
-  const record = (await r.json()) as any;
+  const record = (await r.json()) as typeof deck;
   if (record.model_id !== 'slideshow') notFound();
   const data = slideshowData(record.data);
   return (

@@ -26,16 +26,16 @@ export async function DocsShell({
           <Link href="/demo">
             Fieldnotes <ArrowUpRight size={14} />
           </Link>
-          <a href="https://github.com/Ruby-RedNight/supaCMS">
+          <Link href="https://github.com/Ruby-RedNight/supaCMS">
             GitHub <ArrowUpRight size={14} />
-          </a>
+          </Link>
         </nav>
         <SiteTheme />
       </header>
       <div className="developer-layout">
         <aside className="docs-sidebar">
           <p>BUILD WITH SUPACMS</p>
-          {guides.map((g: any) => (
+          {guides.map((g) => (
             <Link
               key={g.slug}
               aria-current={active === g.slug ? 'page' : undefined}
@@ -45,17 +45,17 @@ export async function DocsShell({
             </Link>
           ))}
           <p>FOR YOUR AGENT</p>
-          <a href="/llms.txt">llms.txt ↗</a>
-          <a href="/llms-full.txt">Complete plain-text docs ↗</a>
-          <a href="/api-index.md">Compact API index ↗</a>
-          <a href="/content/published.md">Sample content · Markdown ↗</a>
-          <a href="/openapi.json">OpenAPI 3.1 ↗</a>
-          <a href="/downloads/supacms-source.tar.gz">Download source</a>
-          <a href="/downloads/supacms-client-1.1.1.tgz">Client SDK</a>
-          <a href="/downloads/supacms-mcp-1.1.1.tgz">MCP launcher</a>
-          <a href="/downloads/supacms-agent-kit.tar.gz">Agent kit</a>
-          <a href="/downloads/release-manifest.json">Release manifest</a>
-          <a href="/downloads/SHA256SUMS">SHA-256 checksums</a>
+          <Link href="/llms.txt">llms.txt ↗</Link>
+          <Link href="/llms-full.txt">Complete plain-text docs ↗</Link>
+          <Link href="/api-index.md">Compact API index ↗</Link>
+          <Link href="/content/published.md">Sample content · Markdown ↗</Link>
+          <Link href="/openapi.json">OpenAPI 3.1 ↗</Link>
+          <Link href="/downloads/supacms-source.tar.gz">Download source</Link>
+          <Link href="/downloads/supacms-client-1.1.1.tgz">Client SDK</Link>
+          <Link href="/downloads/supacms-mcp-1.1.1.tgz">MCP launcher</Link>
+          <Link href="/downloads/supacms-agent-kit.tar.gz">Agent kit</Link>
+          <Link href="/downloads/release-manifest.json">Release manifest</Link>
+          <Link href="/downloads/SHA256SUMS">SHA-256 checksums</Link>
         </aside>
         <main className="docs-main">{children}</main>
       </div>

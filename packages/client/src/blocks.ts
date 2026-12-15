@@ -1,3 +1,4 @@
+import { choicesFor } from './form-values.js';
 export * from './layout.js';
 export { compositionBlocks, compositionContainer } from './composition.js';
 import { registeredBlockFields } from './registry.js';
@@ -58,14 +59,26 @@ function link(item: RegisteredBlock, state: { currentUrl?: string }) {
 }
 function input(f: RegisteredBlock) {
   const name = `name="answer.${esc(f._key)}"${f.required ? ' required' : ''}${f.autocomplete ? ` autocomplete="${esc(f.autocomplete)}"` : ''}`;
+  const label =
+    esc(f.label) + (f.required ? ' *' : '') + (f.hint ? `<small>${esc(f.hint)}</small>` : '');
+  const child = `data-child="${esc(f._key)}"`;
+  const wrap = (control: string) => `<label ${child}>${label}${control}</label>`;
+  if (f.type === 'radio' || f.type === 'select') {
+    const options = choicesFor(f).map(esc);
+    if (!options.length) return `<p ${child}>${label} — Configure choices to use this field.</p>`;
+    if (f.type === 'radio')
+      return `<fieldset ${child}><legend>${label}</legend>${options.map(item => `<label><input type="radio" ${name} value="${item}">${item}</label>`).join('')}</fieldset>`;
+    return wrap(
+      `<select ${name}><option value="">Choose an option</option>${options.map(item => `<option value="${item}">${item}</option>`).join('')}</select>`,
+    );
+  }
+  if (f.type === 'textarea') return wrap(`<textarea ${name} rows="4" maxlength="4000"></textarea>`);
+  if (f.type === 'checkbox') return wrap(`<input type="checkbox" ${name} value="yes">`);
+  if (f.type === 'number') return wrap(`<input type="number" ${name} step="any">`);
+  if (f.type === 'date')
+    return wrap(`<input type="date" ${name} min="0001-01-01" max="9999-12-31">`);
   const type = f.type === 'email' || f.type === 'tel' ? f.type : 'text';
-  const control =
-    f.type === 'textarea'
-      ? `<textarea ${name} rows="4" maxlength="4000"></textarea>`
-      : f.type === 'checkbox'
-        ? `<input type="checkbox" ${name} value="yes">`
-        : `<input type="${type}" ${name} maxlength="254">`;
-  return `<label data-child="${esc(f._key)}">${esc(f.label)}${f.required ? ' *' : ''}${f.hint ? `<small>${esc(f.hint)}</small>` : ''}${control}</label>`;
+  return wrap(`<input type="${type}" ${name} maxlength="254">`);
 }
 function form(row: RegisteredBlock, page: Page, field: string, action: string | false) {
   const fields = rows(row.fields).map(input).join('');
@@ -366,9 +379,9 @@ export function enhanceSiteBlocks(root: ParentNode = document) {
         const body = new URLSearchParams();
         new FormData(form).forEach((v, k) => body.append(k, String(v)));
         body.set('key', key);
-        const inputs = form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-          'input,textarea',
-        );
+        const inputs = form.querySelectorAll<
+          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+        >('input,textarea,select');
         inputs.forEach(input => (input.disabled = true));
         submit.disabled = true;
         status.textContent = '';

@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       },
       { status: 413 },
     );
-  let input: any;
+  let input: Record<string, unknown>;
   try {
     input = JSON.parse(text);
   } catch {
@@ -96,7 +96,10 @@ export async function POST(request: Request) {
       method: input.method,
       body: input.body,
       token: edit ? token : undefined,
-      idempotencyKey: input.idempotency_key,
+      idempotencyKey:
+        typeof input.idempotency_key === 'string'
+          ? input.idempotency_key
+          : undefined,
     });
     return new Response(await r.text(), {
       status: r.status,

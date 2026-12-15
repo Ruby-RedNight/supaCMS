@@ -9,7 +9,7 @@ import {
 import { slideshowData } from '../lib/slideshow.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-test('the release has Studio docs, resolvable stories and a working presentation', () => {
+void test('the release has Studio docs, resolvable stories and a working presentation', () => {
   const site = editionWebsite();
   assert.ok(
     site.guides
@@ -26,7 +26,7 @@ test('the release has Studio docs, resolvable stories and a working presentation
   assert.equal(sampleStories({ q: 'impossibletextstring' }).total, 0);
   assert.equal(slideshowData(deck.data).slides.length, 3);
 });
-test('all downloads match the release checksums and API reference', () => {
+void test('all downloads match the release checksums and API reference', () => {
   for (const line of readFileSync('public/downloads/SHA256SUMS', 'utf8')
     .trim()
     .split('\n')) {

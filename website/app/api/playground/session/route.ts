@@ -13,7 +13,7 @@ export async function POST(request: Request) {
       method: 'POST',
       body: {},
     });
-    const result = (await r.json()) as any;
+    const result = (await r.json()) as { token: string; entry: string };
     if (!r.ok) return Response.json(result, { status: r.status });
     (await cookies()).set('supacms_playground', result.token, {
       httpOnly: true,

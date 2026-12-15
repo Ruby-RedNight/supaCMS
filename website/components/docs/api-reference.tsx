@@ -1,19 +1,21 @@
 'use client';
+import Link from '@/components/site-link';
 import { useState } from 'react';
 import {
+  type ApiSchema,
   operations,
   resolveSchema,
   schemaExample,
   requestCode,
 } from '@/lib/docs/reference';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-function Schema({ schema, depth = 0 }: { schema: any; depth?: number }) {
+function Schema({ schema, depth = 0 }: { schema: ApiSchema; depth?: number }) {
   const s = resolveSchema(schema);
   if (depth > 5) return <pre>{JSON.stringify(s, null, 2)}</pre>;
   if (s.oneOf || s.anyOf)
     return (
       <div>
-        {(s.oneOf ?? s.anyOf).map((v: any, i: number) => (
+        {(s.oneOf ?? s.anyOf ?? []).map((v, i) => (
           <details key={i}>
             <summary>Alternative {i + 1}</summary>
             <Schema schema={v} depth={depth + 1} />
@@ -31,7 +33,7 @@ function Schema({ schema, depth = 0 }: { schema: any; depth?: number }) {
   if (s.properties)
     return (
       <div className="schema-fields">
-        {Object.entries(s.properties).map(([name, raw]: [string, any]) => {
+        {Object.entries(s.properties).map(([name, raw]) => {
           const v = resolveSchema(raw);
           return (
             <div key={name} className="schema-field">
@@ -47,8 +49,7 @@ function Schema({ schema, depth = 0 }: { schema: any; depth?: number }) {
               {v.description && <p>{v.description}</p>}
               {v.enum && (
                 <p>
-                  Allowed:{' '}
-                  {v.enum.map((x: any) => JSON.stringify(x)).join(', ')}
+                  Allowed: {v.enum.map((x) => JSON.stringify(x)).join(', ')}
                 </p>
               )}
               {v.const !== undefined && <p>Value: {JSON.stringify(v.const)}</p>}
@@ -145,7 +146,7 @@ export function ApiReference() {
                 : 'Mutation'}
             </span>
           </div>
-          {op.security?.some((s: any) => s.previewToken) && (
+          {op.security?.some((s) => s.previewToken) && (
             <p className="docs-notice">
               Use a preview token here, not a management token.
             </p>
@@ -153,7 +154,7 @@ export function ApiReference() {
           <h3>Parameters & headers</h3>
           {op.parameters.length ? (
             <div className="schema-fields">
-              {op.parameters.map((p: any) => (
+              {op.parameters.map((p) => (
                 <div className="schema-field" key={p.in + p.name}>
                   <code>{p.name}</code>{' '}
                   <span>
@@ -227,7 +228,7 @@ export function ApiReference() {
           </details>
           <p>
             Failures use <code>{'{error: {code, message, details?}}'}</code>.{' '}
-            <a href="/docs/errors">Read status and retry rules →</a>
+            <Link href="/docs/errors">Read status and retry rules →</Link>
           </p>
         </article>
       </div>

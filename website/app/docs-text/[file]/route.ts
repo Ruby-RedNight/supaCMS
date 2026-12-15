@@ -6,7 +6,7 @@ export async function GET(
 ) {
   const { file } = await params;
   const { guides } = await getWebsite();
-  const guide = guides.find((g: any) => g.slug + '.md' === file);
+  const guide = guides.find((g) => g.slug + '.md' === file);
   return new Response(
     guide
       ? `# ${guide.title}\n\n${guide.summary}\n\n${guide.body}`

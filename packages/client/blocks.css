@@ -138,11 +138,15 @@
   gap: 0.65rem;
   min-width: 0;
 }
-[data-site-block='form'] :where(input:not([type='checkbox']), textarea) {
+[data-site-block='form'] :where(input:not([type='checkbox'], [type='radio']), textarea, select) {
   box-sizing: border-box;
   width: 100%;
   padding: 0.6rem;
   font: inherit;
+}
+[data-site-block='form'] label:has(input[type='radio']) {
+  display: flex;
+  align-items: center;
 }
 [data-site-block='form'] input[type='checkbox'] {
   justify-self: start;

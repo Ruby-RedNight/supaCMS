@@ -19,6 +19,8 @@ const pages = [
   '/',
   '/demo',
   '/demo/blocks',
+  '/demo/edit',
+  '/demo/forms',
   '/demo/library',
   '/demo/slideshow',
   '/demo/presentations/' + deck.entry_id,

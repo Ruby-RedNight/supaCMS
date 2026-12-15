@@ -517,6 +517,23 @@ export const POST = (request: Request) => handle(request);
 
 Install `submissionModel` once via the models API. Keep its delivery private and limit read access to the people who need responses. Give a dedicated server identity only `content:write` on `form-submissions`. The example helper reads public delivery anonymously and writes private drafts. Set retention and spam controls for your deployment. The handler returns plain text for browser posts and JSON when requested.
 
+### Form fields
+
+Use one stable `_key` per input. The source preview adds `date`, `number`, `select` and `radio` to the existing text, email, tel, checkbox and textarea controls. Update the saved form model schema from the current registry before adding these fields to existing sites. Use the same SDK version for rendering and submission.
+
+```js
+const fields = [
+  { kind: 'input', _key: 'habitat', label: 'Habitat', type: 'select',
+    choices: 'Coast\nForest\nPrairie', required: true },
+  { kind: 'input', _key: 'tide', label: 'Tide', type: 'radio',
+    choices: 'Rising\nFalling' },
+  { kind: 'input', _key: 'day', label: 'Visit date', type: 'date' },
+  { kind: 'input', _key: 'temperature', label: 'Temperature (°C)', type: 'number' }
+];
+```
+
+Enter one choice per line for dropdowns and radio groups. The validator accepts 1–40 distinct, nonempty options of up to 100 characters each. It trims whitespace and checks the selected value against the published choices. Dates require a real calendar day in YYYY-MM-DD format. Numbers must be finite and can include decimals. Answers remain strings in the private submission model.
+
 ### Custom form routes
 
 If you use a custom handler with a fixed page and field, a native form can POST with the default HTML encoding. Include hidden fields named `block` (form block key), `revision` (published page revision) and `key` (unique idempotency key). Use `answer.` followed by each input's stable key as its HTML name. Set the value of checkboxes to `yes`. Unchecked optional boxes are omitted. The same request can be retried with the same key.

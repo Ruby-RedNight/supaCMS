@@ -11,7 +11,7 @@ export async function generateMetadata({
 }) {
   const { slug } = await params;
   const { guides } = await getWebsite();
-  const guide = guides.find((g: any) => g.slug === slug);
+  const guide = guides.find((g) => g.slug === slug);
   return {
     title: `${guide?.title ?? 'Not found'} — supaCMS`,
     description: guide?.summary,
@@ -24,7 +24,7 @@ export default async function Guide({
 }) {
   const { slug } = await params;
   const { guides } = await getWebsite();
-  const g = guides.find((g: any) => g.slug === slug);
+  const g = guides.find((g) => g.slug === slug);
   if (!g) notFound();
   return (
     <DocsShell active={slug}>

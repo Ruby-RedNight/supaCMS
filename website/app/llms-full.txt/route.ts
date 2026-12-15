@@ -5,7 +5,7 @@ export async function GET() {
   return new Response(
     '# supaCMS 1.1.1 API documentation\n\n' +
       [...guides, ...features]
-        .map((g: any) => `# ${g.title}\n\n${g.summary ?? g.text}\n\n${g.body}`)
+        .map((g) => `# ${g.title}\n\n${g.summary ?? g.text}\n\n${g.body}`)
         .join('\n\n---\n\n'),
     {
       headers: {

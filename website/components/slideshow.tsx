@@ -12,21 +12,23 @@ export function SlideDeck({
     id = useId();
   const i = Math.min(index, data.slides.length - 1),
     slide = data.slides[i];
+  const selectors = useRef<(HTMLButtonElement | null)[]>([]);
+  function navigate(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const target = slideIndex(
+      i,
+      event.key === 'ArrowRight' ? 1 : -1,
+      data.slides.length,
+    );
+    setIndex(target);
+    selectors.current[target]?.focus();
+  }
   return (
     <section
       className="slide-deck"
       aria-label={label}
       aria-roledescription="carousel"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          e.preventDefault();
-          setIndex(
-            slideIndex(i, e.key === 'ArrowRight' ? 1 : -1, data.slides.length),
-          );
-        }
-      }}
     >
       <div
         id={id}
@@ -47,6 +49,7 @@ export function SlideDeck({
           onClick={() => setIndex(slideIndex(i, -1, data.slides.length))}
           disabled={i === 0}
           aria-controls={id}
+          onKeyDown={navigate}
         >
           ← Previous
         </button>
@@ -54,9 +57,13 @@ export function SlideDeck({
           {data.slides.map((s, n) => (
             <button
               key={s._key}
+              ref={(button) => {
+                selectors.current[n] = button;
+              }}
               aria-label={`Show slide ${n + 1}: ${s.title}`}
               aria-current={i === n ? 'step' : undefined}
               aria-controls={id}
+              onKeyDown={navigate}
               onClick={() => setIndex(n)}
             >
               {n + 1}
@@ -67,6 +74,7 @@ export function SlideDeck({
           onClick={() => setIndex(slideIndex(i, 1, data.slides.length))}
           disabled={i === data.slides.length - 1}
           aria-controls={id}
+          onKeyDown={navigate}
         >
           Next →
         </button>
@@ -74,23 +82,31 @@ export function SlideDeck({
     </section>
   );
 }
+type Revision = { revision: number; data: Slideshow };
+type Review = { valid: boolean };
+type RequestLog = { request: unknown; status: number; response: unknown };
+type ApiFailure = { error?: { message?: string } };
 export function SlideshowLab({ initial }: { initial: Slideshow }) {
   const [entry, setEntry] = useState(''),
     [editing, setEditing] = useState<Slideshow>(structuredClone(initial)),
     [selected, setSelected] = useState(0),
-    [saved, setSaved] = useState<any>(null),
-    [live, setLive] = useState<any>(null),
-    [history, setHistory] = useState<any[]>([]),
-    [preview, setPreview] = useState<any>(null),
+    [saved, setSaved] = useState<Revision | null>(null),
+    [live, setLive] = useState<Revision | null>(null),
+    [history, setHistory] = useState<Revision[]>([]),
+    [preview, setPreview] = useState<Revision | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [last, setLast] = useState<any>(null),
-    [report, setReport] = useState<any>(null);
+    [last, setLast] = useState<RequestLog | null>(null),
+    [report, setReport] = useState<Review | null>(null);
   const keys = useRef(new Map<string, string>());
   const unsaved =
     !saved || JSON.stringify(editing) !== JSON.stringify(saved.data);
   const slide = editing.slides[selected];
-  async function call(method: string, path: string, body?: any) {
+  async function call<T = unknown>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     const fingerprint = JSON.stringify({ method, path, body });
     if (!keys.current.has(fingerprint))
       keys.current.set(fingerprint, crypto.randomUUID());
@@ -105,7 +121,7 @@ export function SlideshowLab({ initial }: { initial: Slideshow }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
     });
-    const data = (await r.json()) as any;
+    const data = (await r.json()) as T & ApiFailure;
     setLast({ request, status: r.status, response: data });
     if (!r.ok) throw Error(data.error?.message ?? 'CMS request failed');
     return data;
@@ -142,7 +158,7 @@ export function SlideshowLab({ initial }: { initial: Slideshow }) {
   }
   async function start() {
     const r = await fetch('/api/playground/session', { method: 'POST' });
-    const d = (await r.json()) as any;
+    const d = (await r.json()) as ApiFailure & { entry: string };
     if (!r.ok) throw Error(d.error?.message ?? 'Workspace unavailable');
     setEntry(d.entry);
   }
@@ -168,12 +184,12 @@ export function SlideshowLab({ initial }: { initial: Slideshow }) {
         }
       : { action: 'entry.create', entry, model: 'slideshow', data: editing };
     await call('POST', '/v1/changesets', { id, operations: [operation] });
-    const review = await call('GET', `/v1/changesets/${id}/review`);
+    const review = await call<Review>('GET', `/v1/changesets/${id}/review`);
     setReport(review);
     if (!review.valid)
       throw Error('Validation failed. Inspect the report below.');
     await call('POST', `/v1/changesets/${id}/commit`, {});
-    const record = await call('GET', '/v1/entries/' + entry);
+    const record = await call<Revision>('GET', '/v1/entries/' + entry);
     slideshowData(record.data);
     setSaved(record);
     setPreview(record);
@@ -182,11 +198,14 @@ export function SlideshowLab({ initial }: { initial: Slideshow }) {
     );
   }
   async function publish() {
+    if (!saved) return;
     await call('POST', `/v1/entries/${entry}/publish`, {
       revision: saved.revision,
       expected_published_revision: live?.revision ?? null,
     });
-    setLive(await call('GET', '/v1/content/' + entry));
+    const published = await call<Revision>('GET', '/v1/content/' + entry);
+    slideshowData(published.data);
+    setLive(published);
   }
   return (
     <section className="slideshow-lab" id="make-your-own">
@@ -356,7 +375,7 @@ export function SlideshowLab({ initial }: { initial: Slideshow }) {
               </a>
             </p>
           )}
-          {saved && (
+          {saved && preview && (
             <div className="deck-versions">
               <div>
                 <p className="mono-label">SAVED DRAFT / SESSION HISTORY</p>
@@ -397,7 +416,7 @@ export function SlideshowLab({ initial }: { initial: Slideshow }) {
           )}
         </>
       )}
-      {busy && <p role="status">Saving through supaCMS…</p>}
+      {busy && <output>Saving through supaCMS…</output>}
       {error && (
         <p role="alert" className="status-error">
           {error}

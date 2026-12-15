@@ -24,7 +24,9 @@ export default async function Library({
   try {
     result = sampleMode()
       ? sampleStories({})
-      : await cmsJSON('/v1/content/query', query);
+      : await cmsJSON<
+          ReturnType<typeof sampleStories> & { next_cursor?: string }
+        >('/v1/content/query', query);
   } catch {
     error = true;
   }

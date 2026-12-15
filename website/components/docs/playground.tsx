@@ -1,8 +1,16 @@
 'use client';
 import { useState } from 'react';
 import { demoRecipes } from '@/lib/docs/demo-api';
+type Recipe = {
+  title: string;
+  method: string;
+  path: string;
+  body?: unknown;
+  write?: boolean;
+  explanation?: string;
+};
 export function Playground() {
-  const [recipe, setRecipe] = useState<any>(demoRecipes[0]),
+  const [recipe, setRecipe] = useState<Recipe>(demoRecipes[0]),
     [request, setRequest] = useState(
       JSON.stringify(
         {
@@ -21,7 +29,7 @@ export function Playground() {
     [elapsed, setElapsed] = useState(0),
     [busy, setBusy] = useState(false),
     [entry, setEntry] = useState('');
-  const choose = (r: any) => {
+  const choose = (r: Recipe) => {
     setRecipe(r);
     setRequest(
       JSON.stringify(
@@ -61,7 +69,10 @@ export function Playground() {
     setBusy(true);
     try {
       const r = await fetch('/api/playground/session', { method: 'POST' });
-      const data: any = await r.json();
+      const data = (await r.json()) as {
+        entry: string;
+        error?: { message: string };
+      };
       if (!r.ok) throw new Error(data.error?.message);
       setEntry(data.entry);
       choose({
