@@ -1,5 +1,7 @@
 # supaCMS
 
+[Website](https://supacms-production.up.railway.app/) · [Try the browser demo](https://supacms-production.up.railway.app/#try) · [Documentation](https://supacms-production.up.railway.app/docs) · [API reference](https://supacms-production.up.railway.app/reference)
+
 supaCMS is a self-hosted CMS for Supabase. Editors can work in Studio or on a live preview of their site. Your own tools can inspect the same schemas, propose changes through HTTP or MCP, and leave publication to a reviewer.
 
 ## Try the developer preview
